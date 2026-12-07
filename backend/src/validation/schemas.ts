@@ -1,0 +1,286 @@
+import { z } from 'zod';
+import { DevicePlatform, ProjectMemberRole, ProjectStatus, Role, TaskPriority, TaskStatus } from '@prisma/client';
+import { isValidTimeZone } from '../utils/timezone';
+
+export const idParam = z.object({ id: z.coerce.number().int().positive() });
+export const userIdParam = z.object({ userId: z.coerce.number().int().positive() });
+export const projectMemberParams = z.object({
+  id: z.coerce.number().int().positive(),
+  userId: z.coerce.number().int().positive(),
+});
+export const taskCommentParams = z.object({
+  id: z.coerce.number().int().positive(),
+  commentId: z.coerce.number().int().positive(),
+});
+export const taskAttachmentParams = z.object({
+  id: z.coerce.number().int().positive(),
+  attachmentId: z.coerce.number().int().positive(),
+});
+
+const trimmed = (min: number, max: number) => z.string().trim().min(min).max(max);
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((value) => (value === undefined ? undefined : value ? value : null));
+
+const password = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .max(128)
+  .regex(/[A-Za-z]/, 'Password must contain a letter')
+  .regex(/[0-9]/, 'Password must contain a number');
+
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Must be a hex color like #4f46e5');
+
+/** Accepts `YYYY-MM-DD` (preferred) or a full ISO timestamp; stored as a DATE column. */
+const dueDate = z
+  .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.string().datetime({ offset: true })])
+  .nullish()
+  .transform((value, ctx) => {
+    if (value === undefined) return undefined;
+    if (value === null || value === '') return null;
+    const date = new Date(value.length === 10 ? `${value}T00:00:00.000Z` : value);
+    if (Number.isNaN(date.getTime())) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Invalid date' });
+      return z.NEVER;
+    }
+    return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  });
+
+// ---------------------------------------------------------------------------
+// Auth
+// ---------------------------------------------------------------------------
+
+export const loginSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(191),
+  password: z.string().min(1).max(128),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: password,
+});
+
+// ---------------------------------------------------------------------------
+// Users
+// ---------------------------------------------------------------------------
+
+export const createUserSchema = z.object({
+  name: trimmed(2, 120),
+  email: z.string().trim().toLowerCase().email().max(191),
+  password,
+  role: z.nativeEnum(Role).default(Role.USER),
+  department: optionalText(100),
+  designation: optionalText(100),
+  avatarColor: hexColor.optional(),
+  sendWelcomeEmail: z.boolean().optional(),
+});
+
+export const updateUserSchema = z
+  .object({
+    name: trimmed(2, 120).optional(),
+    email: z.string().trim().toLowerCase().email().max(191).optional(),
+    password: password.optional(),
+    role: z.nativeEnum(Role).optional(),
+    department: optionalText(100).optional(),
+    designation: optionalText(100).optional(),
+    avatarColor: hexColor.optional(),
+    isActive: z.boolean().optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, { message: 'No fields to update' });
+
+export const deleteUserQuery = z.object({
+  transferToUserId: z.coerce.number().int().positive().optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Departments
+// ---------------------------------------------------------------------------
+
+export const nameSchema = z.object({ name: trimmed(1, 100) });
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+export const updateSettingsSchema = z.object({
+  allowAssigneeStatusUpdate: z.boolean().optional(),
+});
+
+export const updateProfileSchema = z
+  .object({
+    name: trimmed(2, 120).optional(),
+    phone: optionalText(40).optional(),
+    bio: optionalText(500).optional(),
+  })
+  .refine((data) => Object.values(data).some((v) => v !== undefined), { message: 'No profile fields to update' });
+
+export const updatePreferencesSchema = z.object({
+  theme: z.enum(['light', 'dark', 'system']).optional(),
+  defaultView: z.enum(['board', 'table']).optional(),
+  compactMode: z.boolean().optional(),
+  notifications: z
+    .object({
+      taskAssigned: z.boolean().optional(),
+      statusChanged: z.boolean().optional(),
+      comments: z.boolean().optional(),
+    })
+    .optional(),
+});
+
+export const updateWorkspaceSettingsSchema = z
+  .object({
+    workspaceName: trimmed(2, 120).optional(),
+    departments: z.array(trimmed(1, 100)).min(1).max(100).optional(),
+  })
+  .refine((data) => Object.values(data).some((v) => v !== undefined), { message: 'No workspace fields to update' });
+
+export const smtpSettingsSchema = z
+  .object({
+    enabled: z.boolean(),
+    host: z.string().trim().max(255),
+    port: z.coerce.number().int().min(1).max(65535).default(587),
+    secure: z.boolean().default(false),
+    username: z.string().trim().max(255).default(''),
+    password: z.string().max(512).optional(),
+    fromName: trimmed(1, 120).default('ScalixDesk'),
+    fromEmail: z.union([z.literal(''), z.string().trim().email().max(191)]).default(''),
+  })
+  .superRefine((data, ctx) => {
+    if (data.enabled) {
+      if (!data.host) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['host'], message: 'SMTP host is required when email is enabled' });
+      }
+      if (!data.fromEmail) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['fromEmail'], message: 'Sender email is required when email is enabled' });
+      }
+    }
+  });
+
+export const testSmtpSchema = z.object({
+  testEmail: z.string().trim().email().max(191),
+});
+
+// ---------------------------------------------------------------------------
+// Projects
+// ---------------------------------------------------------------------------
+
+export const createProjectSchema = z.object({
+  name: trimmed(2, 150),
+  description: optionalText(5000),
+  status: z.nativeEnum(ProjectStatus).default(ProjectStatus.ACTIVE),
+  memberIds: z.array(z.number().int().positive()).max(200).default([]),
+});
+
+export const updateProjectSchema = z
+  .object({
+    name: trimmed(2, 150).optional(),
+    description: optionalText(5000).optional(),
+    status: z.nativeEnum(ProjectStatus).optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, { message: 'No fields to update' });
+
+export const addMemberSchema = z.object({
+  userId: z.number().int().positive(),
+  role: z.nativeEnum(ProjectMemberRole).default(ProjectMemberRole.MEMBER),
+});
+
+export const updateMemberSchema = z.object({
+  role: z.nativeEnum(ProjectMemberRole),
+});
+
+// ---------------------------------------------------------------------------
+// Tasks
+// ---------------------------------------------------------------------------
+
+export const createTaskSchema = z.object({
+  title: trimmed(1, 255),
+  description: optionalText(20000),
+  status: z.nativeEnum(TaskStatus).default(TaskStatus.PENDING),
+  priority: z.nativeEnum(TaskPriority).default(TaskPriority.MEDIUM),
+  dueDate,
+  assignedToId: z.number().int().positive(),
+  projectId: z.number().int().positive().nullish(),
+});
+
+export const updateTaskStatusSchema = z.object({
+  status: z.nativeEnum(TaskStatus),
+});
+
+export const updateTaskSchema = z
+  .object({
+    title: trimmed(1, 255).optional(),
+    description: optionalText(20000).optional(),
+    status: z.nativeEnum(TaskStatus).optional(),
+    priority: z.nativeEnum(TaskPriority).optional(),
+    dueDate,
+    assignedToId: z.number().int().positive().optional(),
+    projectId: z.number().int().positive().nullable().optional(),
+  })
+  .refine((data) => Object.values(data).some((value) => value !== undefined), { message: 'No fields to update' });
+
+export const moveTaskSchema = z.object({
+  status: z.nativeEnum(TaskStatus),
+  prevTaskId: z.number().int().positive().nullish(),
+  nextTaskId: z.number().int().positive().nullish(),
+});
+
+export const bulkCreateTaskSchema = createTaskSchema.omit({ assignedToId: true }).extend({
+  assigneeIds: z.array(z.number().int().positive()).min(1).max(100),
+});
+
+export const bulkReassignSchema = z.object({
+  taskIds: z.array(z.number().int().positive()).min(1).max(500),
+  assignedToId: z.number().int().positive(),
+});
+
+export const createCommentSchema = z.object({
+  content: trimmed(1, 5000),
+});
+
+export const activityQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  before: z.coerce.number().int().positive().optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Daily Work Updates & Push Notifications
+// ---------------------------------------------------------------------------
+
+export const createDailyUpdateSchema = z.object({
+  message: trimmed(1, 5000),
+});
+
+export const registerDeviceSchema = z.object({
+  token: trimmed(10, 512),
+  platform: z.nativeEnum(DevicePlatform).default(DevicePlatform.ANDROID),
+  deviceName: optionalText(150),
+});
+
+export const unregisterDeviceSchema = z.object({
+  token: trimmed(10, 512),
+});
+
+export const updateDailyUpdateSettingsSchema = z.object({
+  dailyReminderEnabled: z.boolean().optional(),
+  dailyReminderTime: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Reminder time must be in 24h HH:mm format')
+    .optional(),
+  dailyReminderTimezone: z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .refine((tz) => isValidTimeZone(tz), { message: 'Invalid IANA timezone' })
+    .optional(),
+  dailyReminderDays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+  dailyReminderTitle: trimmed(1, 120).optional(),
+  dailyReminderBody: trimmed(1, 255).optional(),
+  dailyAutoDeleteEnabled: z.boolean().optional(),
+  dailyRetentionDays: z.coerce.number().int().min(1).max(365).optional(),
+  firebaseServiceAccountJson: z.string().max(25000).nullable().optional(),
+});

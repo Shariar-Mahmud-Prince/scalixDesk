@@ -1,0 +1,323 @@
+export type Role = 'ADMIN' | 'USER';
+export type ProjectStatus = 'ACTIVE' | 'ARCHIVED' | 'COMPLETED';
+export type ProjectMemberRole = 'OWNER' | 'MEMBER';
+export type TaskStatus = 'PENDING' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
+export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+export type ThemePreference = 'light' | 'dark' | 'system';
+export type DefaultViewPreference = 'board' | 'table';
+
+export interface NotificationPreferences {
+  taskAssigned: boolean;
+  statusChanged: boolean;
+  comments: boolean;
+}
+
+export interface UserPreferences {
+  theme: ThemePreference;
+  defaultView: DefaultViewPreference;
+  compactMode: boolean;
+  notifications: NotificationPreferences;
+}
+
+export const DEFAULT_USER_PREFERENCES: UserPreferences = {
+  theme: 'light',
+  defaultView: 'board',
+  compactMode: false,
+  notifications: {
+    taskAssigned: true,
+    statusChanged: true,
+    comments: true,
+  },
+};
+
+export interface UserSummary {
+  id: number;
+  name: string;
+  email: string;
+  role: Role;
+  department: string | null;
+  designation: string | null;
+  avatarColor: string;
+  avatarUrl?: string | null;
+  isActive: boolean;
+}
+
+export interface AuthUser extends UserSummary {
+  phone?: string | null;
+  bio?: string | null;
+  preferences?: UserPreferences;
+}
+
+export interface UserDTO extends AuthUser {
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkspaceSettingsDTO {
+  workspaceName: string;
+  logoUrl: string | null;
+  departments: string[];
+  updatedAt: string;
+}
+
+export interface SmtpSettingsDTO {
+  enabled: boolean;
+  host: string;
+  port: number;
+  secure: boolean;
+  username: string;
+  hasPassword: boolean;
+  fromName: string;
+  fromEmail: string;
+  updatedAt: string | null;
+}
+
+export interface TaskAttachmentDTO {
+  id: number;
+  taskId: number;
+  fileName: string;
+  fileUrl: string;
+  mimeType: string;
+  fileSize: number;
+  uploadedById: number;
+  uploadedBy: UserSummary;
+  createdAt: string;
+  canDelete: boolean;
+}
+
+export interface SystemSettings {
+  allowAssigneeStatusUpdate: boolean;
+}
+
+export interface TaskProjectRef {
+  id: number;
+  name: string;
+  status: ProjectStatus;
+}
+
+export interface TaskPermissions {
+  canView: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  canUpdateStatus: boolean;
+  canReassign: boolean;
+  canUploadAttachment: boolean;
+  canMove: boolean;
+  canComment: boolean;
+}
+
+export interface TaskView {
+  id: number;
+  title: string;
+  description: string | null;
+  status: TaskStatus;
+  priority: TaskPriority;
+  dueDate: string | null;
+  position: number;
+  assignedToId: number;
+  createdById: number | null;
+  projectId: number | null;
+  assignedTo: UserSummary;
+  createdBy: UserSummary | null;
+  project: TaskProjectRef | null;
+  attachments: TaskAttachmentDTO[];
+  commentCount: number;
+  createdAt: string;
+  updatedAt: string;
+  isMasked: boolean;
+  permissions: TaskPermissions;
+}
+
+export interface ProjectListItem {
+  id: number;
+  name: string;
+  description: string | null;
+  status: ProjectStatus;
+  createdById: number;
+  createdBy: UserSummary;
+  memberCount: number;
+  taskCount: number;
+  doneTaskCount: number;
+  myRole: ProjectMemberRole | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectMemberDTO {
+  id: number;
+  userId: number;
+  role: ProjectMemberRole;
+  addedAt: string;
+  user: UserSummary;
+}
+
+export interface ProjectPermissions {
+  canEdit: boolean;
+  canDelete: boolean;
+  canManageMembers: boolean;
+  canCreateTasks: boolean;
+}
+
+export interface ProjectDetail extends ProjectListItem {
+  members: ProjectMemberDTO[];
+  permissions: ProjectPermissions;
+}
+
+export interface CommentDTO {
+  id: number;
+  taskId: number;
+  content: string;
+  createdAt: string;
+  user: UserSummary;
+  canDelete: boolean;
+}
+
+export interface ActivityDTO {
+  id: number;
+  action: string;
+  entityType: string;
+  entityId: number;
+  projectId: number | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+  user: UserSummary | null;
+}
+
+export interface NotificationDTO {
+  id: number;
+  action: string;
+  taskId: number;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+  user: UserSummary | null;
+}
+
+export type NotificationType = 'TASK_ASSIGNED' | 'STATUS_CHANGED' | 'COMMENT' | 'DAILY_REMINDER' | 'DAILY_UPDATE';
+export type DevicePlatform = 'ANDROID' | 'IOS' | 'WEB';
+
+export interface PersistedNotificationDTO {
+  id: number;
+  type: NotificationType;
+  title: string;
+  body: string;
+  data: Record<string, string> | null;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface DailyUpdateDTO {
+  id: number;
+  userId: number;
+  targetUserId: number;
+  workDate: string;
+  message: string;
+  senderRole: Role;
+  isReadByAdmin: boolean;
+  isReadByUser: boolean;
+  createdAt: string;
+  sender: UserSummary;
+}
+
+export interface DailyUpdateMyResponse {
+  workDate: string;
+  timezone: string;
+  submittedToday: boolean;
+  updates: DailyUpdateDTO[];
+}
+
+export interface DailyUpdateStatusResponse {
+  workDate: string;
+  submittedToday: boolean;
+  unreadCount: number;
+  pendingTodayCount: number;
+}
+
+export interface DailyUpdateInboxItem {
+  user: UserSummary;
+  submittedToday: boolean;
+  unreadCount: number;
+  lastMessage: {
+    id: number;
+    message: string;
+    senderRole: Role;
+    workDate: string;
+    createdAt: string;
+  } | null;
+}
+
+export interface DailyUpdateInboxResponse {
+  workDate: string;
+  timezone: string;
+  summary: {
+    totalMembers: number;
+    submittedTodayCount: number;
+    pendingTodayCount: number;
+    totalUnread: number;
+  };
+  inbox: DailyUpdateInboxItem[];
+}
+
+export interface DailyUpdateThreadResponse {
+  user: UserSummary;
+  workDate: string;
+  submittedToday: boolean;
+  updates: DailyUpdateDTO[];
+}
+
+export interface DailyUpdateSettingsDTO {
+  dailyReminderEnabled: boolean;
+  dailyReminderTime: string;
+  dailyReminderTimezone: string;
+  dailyReminderDays: number[];
+  dailyReminderTitle: string;
+  dailyReminderBody: string;
+  dailyAutoDeleteEnabled: boolean;
+  dailyRetentionDays: number;
+  hasFirebaseConfig: boolean;
+  updatedAt: string;
+}
+
+export interface DepartmentDTO {
+  id: number;
+  name: string;
+  userCount: number;
+  designations: Array<{ id: number; name: string; userCount: number }>;
+}
+
+export interface DashboardResponse {
+  stats: {
+    myAssignedTotal: number;
+    myAssignedByStatus: Record<TaskStatus, number>;
+    assignedToOthersCount: number;
+    overdueCount: number;
+    activeProjectsCount: number;
+    totalProjectsCount: number;
+  };
+  myUpcomingTasks: TaskView[];
+  delegatedTasks: TaskView[];
+  activeProjects: ProjectListItem[];
+  recentActivity: ActivityDTO[];
+}
+
+export interface SystemHealthResponse {
+  uptimeSeconds: number;
+  nodeVersion: string;
+  memoryUsageMb: number;
+  mysql: { ok: boolean; latencyMs: number | null };
+  redis: {
+    ok: boolean;
+    status: string;
+    latencyMs: number | null;
+    version: string | null;
+    usedMemory: string | null;
+    cachedKeys: number | null;
+    uptimeSeconds: number | null;
+  };
+  totals: {
+    users: number;
+    activeUsers: number;
+    projects: number;
+    tasks: number;
+    comments: number;
+  };
+}

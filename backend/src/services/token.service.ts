@@ -1,0 +1,143 @@
+import crypto from 'node:crypto';
+import jwt from 'jsonwebtoken';
+import type { CookieOptions } from 'express';
+import { prisma } from '../lib/prisma';
+import { logger } from '../lib/logger';
+import { env } from '../config/env';
+import { unauthorized } from '../utils/errors';
+import type { AuthUser } from '../types/auth';
+import { toAuthUser, userAuthSelect } from './dto';
+
+export const REFRESH_COOKIE_NAME = 'sd_refresh';
+const JWT_ISSUER = 'scalixdesk';
+const JWT_AUDIENCE = 'scalixdesk-web';
+/** Window in which an already-rotated refresh token is still honoured (parallel tab refreshes). */
+const ROTATION_GRACE_MS = 30_000;
+
+export interface AccessTokenPayload {
+  sub: string;
+  role: string;
+}
+
+export function signAccessToken(user: Pick<AuthUser, 'id' | 'role'>): string {
+  return jwt.sign({ role: user.role }, env.JWT_ACCESS_SECRET, {
+    subject: String(user.id),
+    expiresIn: env.JWT_ACCESS_EXPIRES_IN as jwt.SignOptions['expiresIn'],
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
+    algorithm: 'HS256',
+  });
+}
+
+export function verifyAccessToken(token: string): AccessTokenPayload {
+  const payload = jwt.verify(token, env.JWT_ACCESS_SECRET, {
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
+    algorithms: ['HS256'],
+  });
+  if (typeof payload === 'string' || !payload.sub) throw unauthorized('Invalid access token');
+  return payload as AccessTokenPayload;
+}
+
+function hashRefreshToken(rawToken: string): string {
+  return crypto.createHmac('sha256', env.JWT_REFRESH_SECRET).update(rawToken).digest('hex');
+}
+
+export function refreshCookieOptions(): CookieOptions {
+  return {
+    httpOnly: true,
+    secure: env.COOKIE_SECURE,
+    sameSite: 'strict',
+    path: '/api/auth',
+    maxAge: env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
+  };
+}
+
+export function clearRefreshCookieOptions(): CookieOptions {
+  const { maxAge: _maxAge, ...rest } = refreshCookieOptions();
+  return rest;
+}
+
+interface ClientMeta {
+  userAgent?: string;
+  ipAddress?: string;
+}
+
+export async function issueRefreshToken(userId: number, meta: ClientMeta, familyId: string = crypto.randomUUID()): Promise<string> {
+  const rawToken = crypto.randomBytes(48).toString('base64url');
+  await prisma.refreshToken.create({
+    data: {
+      userId,
+      tokenHash: hashRefreshToken(rawToken),
+      familyId,
+      expiresAt: new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000),
+      userAgent: meta.userAgent?.slice(0, 255),
+      ipAddress: meta.ipAddress?.slice(0, 64),
+    },
+  });
+  return rawToken;
+}
+
+export interface RotationResult {
+  user: AuthUser;
+  accessToken: string;
+  /** New refresh token to set as cookie, or null when served from the rotation grace window. */
+  refreshToken: string | null;
+}
+
+/**
+ * Validates and rotates a refresh token. Reusing a token that was rotated outside the
+ * grace window is treated as theft: the entire token family is revoked.
+ */
+export async function rotateRefreshToken(rawToken: string, meta: ClientMeta): Promise<RotationResult> {
+  const record = await prisma.refreshToken.findUnique({
+    where: { tokenHash: hashRefreshToken(rawToken) },
+    include: { user: { select: userAuthSelect } },
+  });
+  if (!record) throw unauthorized('Invalid refresh token');
+  if (record.expiresAt.getTime() <= Date.now()) throw unauthorized('Refresh token expired');
+  if (!record.user.isActive) throw unauthorized('Account is deactivated');
+
+  const authUser = toAuthUser(record.user);
+
+  if (record.revokedAt) {
+    const withinGrace = record.replacedAt && Date.now() - record.replacedAt.getTime() < ROTATION_GRACE_MS;
+    if (withinGrace) {
+      return { user: authUser, accessToken: signAccessToken(authUser), refreshToken: null };
+    }
+    await prisma.refreshToken.updateMany({ where: { familyId: record.familyId, revokedAt: null }, data: { revokedAt: new Date() } });
+    logger.warn('Refresh token reuse detected - token family revoked', { userId: record.userId });
+    throw unauthorized('Refresh token has been revoked');
+  }
+
+  const now = new Date();
+  const updated = await prisma.refreshToken.updateMany({
+    where: { id: record.id, revokedAt: null },
+    data: { revokedAt: now, replacedAt: now },
+  });
+  if (updated.count === 0) {
+    // Lost a race with a parallel refresh using the same token: honour it as grace.
+    return { user: authUser, accessToken: signAccessToken(authUser), refreshToken: null };
+  }
+
+  const refreshToken = await issueRefreshToken(record.userId, meta, record.familyId);
+  return { user: authUser, accessToken: signAccessToken(authUser), refreshToken };
+}
+
+export async function revokeRefreshToken(rawToken: string): Promise<void> {
+  const record = await prisma.refreshToken.findUnique({ where: { tokenHash: hashRefreshToken(rawToken) } });
+  if (!record) return;
+  await prisma.refreshToken.updateMany({ where: { familyId: record.familyId, revokedAt: null }, data: { revokedAt: new Date() } });
+}
+
+export async function revokeAllUserTokens(userId: number): Promise<void> {
+  await prisma.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+}
+
+export async function purgeExpiredTokens(): Promise<number> {
+  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const result = await prisma.refreshToken.deleteMany({
+    where: { OR: [{ expiresAt: { lt: new Date() } }, { revokedAt: { lt: cutoff } }] },
+  });
+  return result.count;
+}

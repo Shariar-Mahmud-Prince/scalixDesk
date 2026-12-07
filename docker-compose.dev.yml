@@ -1,0 +1,53 @@
+name: scalixdesk-dev
+
+# Local development backing services (MySQL 8 + Redis 7) for `pnpm dev:backend` & `pnpm dev:frontend`.
+# Usage: docker compose -f docker-compose.dev.yml up -d
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3306:3306"
+    environment:
+      MYSQL_DATABASE: scalixdesk
+      MYSQL_USER: scalixdesk
+      MYSQL_PASSWORD: scalixdesk_dev_password
+      MYSQL_ROOT_PASSWORD: scalixdesk_root_password
+      TZ: UTC
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - scalixdesk_dev_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -pscalixdesk_root_password --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - allkeys-lru
+    volumes:
+      - scalixdesk_dev_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  scalixdesk_dev_mysql:
+  scalixdesk_dev_redis:

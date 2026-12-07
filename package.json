@@ -1,0 +1,30 @@
+{
+  "name": "scalixdesk",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.6.5",
+  "engines": {
+    "node": ">=20.11",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev:backend": "pnpm --filter scalixdesk-backend dev",
+    "dev:frontend": "pnpm --filter scalixdesk-frontend dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "pr-preflight": "pnpm test && pnpm typecheck && pnpm --filter scalixdesk-backend exec tsc -p tsconfig.json && pnpm --filter scalixdesk-frontend build",
+    "db:generate": "pnpm --filter scalixdesk-backend prisma:generate",
+    "db:migrate": "pnpm --filter scalixdesk-backend prisma:deploy",
+    "db:seed": "pnpm --filter scalixdesk-backend seed"
+  },
+  "no-push-oops": {
+    "command": "pnpm run pr-preflight",
+    "message": "Running ScalixDesk unit & security tests, typecheck, and build before push...",
+    "skipCI": true,
+    "timeout": 300000
+  },
+  "devDependencies": {
+    "no-push-oops": "^1.0.10"
+  }
+}

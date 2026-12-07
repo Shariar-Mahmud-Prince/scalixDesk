@@ -1,0 +1,450 @@
+import { api } from '../lib/api';
+import type {
+  AuthUser,
+  CommentDTO,
+  DailyUpdateDTO,
+  DailyUpdateInboxResponse,
+  DailyUpdateMyResponse,
+  DailyUpdateSettingsDTO,
+  DailyUpdateStatusResponse,
+  DailyUpdateThreadResponse,
+  DashboardResponse,
+  DepartmentDTO,
+  DevicePlatform,
+  NotificationDTO,
+  PersistedNotificationDTO,
+  ProjectDetail,
+  ProjectListItem,
+  ProjectMemberRole,
+  ProjectStatus,
+  Role,
+  SmtpSettingsDTO,
+  SystemHealthResponse,
+  SystemSettings,
+  TaskAttachmentDTO,
+  TaskPriority,
+  TaskStatus,
+  TaskView,
+  UserDTO,
+  UserPreferences,
+  WorkspaceSettingsDTO,
+} from '../types';
+
+export const authApi = {
+  login: async (email: string, password: string) => {
+    const { data } = await api.post<{
+      accessToken: string;
+      user: AuthUser;
+      settings: SystemSettings;
+      workspace?: WorkspaceSettingsDTO;
+    }>('/auth/login', { email, password });
+    return data;
+  },
+  logout: async () => {
+    await api.post('/auth/logout');
+  },
+  me: async () => {
+    const { data } = await api.get<{
+      user: AuthUser;
+      settings: SystemSettings;
+      workspace?: WorkspaceSettingsDTO;
+    }>('/auth/me');
+    return data;
+  },
+  changePassword: async (currentPassword: string, newPassword: string) => {
+    const { data } = await api.patch<{ accessToken: string }>('/users/me/password', { currentPassword, newPassword });
+    return data;
+  },
+};
+
+export const profileApi = {
+  get: async () => {
+    const { data } = await api.get<{ user: UserDTO }>('/users/me');
+    return data.user;
+  },
+  updateProfile: async (payload: { name?: string; phone?: string | null; bio?: string | null }) => {
+    const { data } = await api.patch<{ user: UserDTO }>('/users/me/profile', payload);
+    return data.user;
+  },
+  updatePreferences: async (
+    payload: Partial<Omit<UserPreferences, 'notifications'>> & {
+      notifications?: Partial<UserPreferences['notifications']>;
+    },
+  ) => {
+    const { data } = await api.patch<{ user: AuthUser; preferences: UserPreferences }>('/users/me/preferences', payload);
+    return data;
+  },
+  updatePassword: async (currentPassword: string, newPassword: string) => {
+    const { data } = await api.patch<{ accessToken: string }>('/users/me/password', { currentPassword, newPassword });
+    return data;
+  },
+  uploadAvatar: async (file: File) => {
+    const formData = new FormData();
+    formData.append('avatar', file);
+    const { data } = await api.post<{ user: UserDTO; avatarUrl: string }>('/users/me/avatar', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data;
+  },
+  deleteAvatar: async () => {
+    const { data } = await api.delete<{ user: UserDTO }>('/users/me/avatar');
+    return data.user;
+  },
+};
+
+export const workspaceApi = {
+  getSettings: async () => {
+    const { data } = await api.get<{ workspace: WorkspaceSettingsDTO }>('/workspace/settings');
+    return data.workspace;
+  },
+  updateSettings: async (payload: { workspaceName?: string; departments?: string[] }) => {
+    const { data } = await api.patch<{ workspace: WorkspaceSettingsDTO }>('/workspace/settings', payload);
+    return data.workspace;
+  },
+  uploadLogo: async (file: File) => {
+    const formData = new FormData();
+    formData.append('logo', file);
+    const { data } = await api.post<{ workspace: WorkspaceSettingsDTO; logoUrl: string }>('/workspace/logo', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data;
+  },
+  deleteLogo: async () => {
+    const { data } = await api.delete<{ workspace: WorkspaceSettingsDTO }>('/workspace/logo');
+    return data.workspace;
+  },
+  getSmtp: async () => {
+    const { data } = await api.get<{ smtp: SmtpSettingsDTO }>('/workspace/smtp');
+    return data.smtp;
+  },
+  saveSmtp: async (payload: {
+    enabled: boolean;
+    host: string;
+    port: number;
+    secure: boolean;
+    username: string;
+    password?: string;
+    fromName: string;
+    fromEmail: string;
+  }) => {
+    const { data } = await api.put<{ smtp: SmtpSettingsDTO }>('/workspace/smtp', payload);
+    return data.smtp;
+  },
+  testSmtp: async (testEmail: string) => {
+    const { data } = await api.post<{ ok: boolean; message: string; messageId?: string }>('/workspace/smtp/test', {
+      testEmail,
+    });
+    return data;
+  },
+  getDailySettings: async () => {
+    const { data } = await api.get<{ settings: DailyUpdateSettingsDTO }>('/workspace/daily-updates-settings');
+    return data.settings;
+  },
+  saveDailySettings: async (payload: {
+    dailyReminderEnabled?: boolean;
+    dailyReminderTime?: string;
+    dailyReminderTimezone?: string;
+    dailyReminderDays?: number[];
+    dailyReminderTitle?: string;
+    dailyReminderBody?: string;
+    dailyAutoDeleteEnabled?: boolean;
+    dailyRetentionDays?: number;
+    firebaseServiceAccountJson?: string | null;
+  }) => {
+    const { data } = await api.put<{ settings: DailyUpdateSettingsDTO }>('/workspace/daily-updates-settings', payload);
+    return data.settings;
+  },
+  testPush: async () => {
+    const { data } = await api.post<{ ok: boolean; message: string; sent: number; failed: number; deviceCount: number }>(
+      '/workspace/push/test',
+    );
+    return data;
+  },
+};
+
+export const notificationsApi = {
+  list: async (params?: { limit?: number; unreadOnly?: boolean }) => {
+    const { data } = await api.get<{ unreadCount: number; notifications: PersistedNotificationDTO[] }>('/notifications', {
+      params: params
+        ? {
+            ...(params.limit ? { limit: params.limit } : {}),
+            ...(params.unreadOnly ? { unreadOnly: 'true' } : {}),
+          }
+        : undefined,
+    });
+    return data;
+  },
+  markRead: async (id: number) => {
+    const { data } = await api.patch<{ notification: PersistedNotificationDTO }>(`/notifications/${id}/read`);
+    return data.notification;
+  },
+  markAllRead: async () => {
+    const { data } = await api.post<{ updatedCount: number }>('/notifications/read-all');
+    return data;
+  },
+  registerDevice: async (payload: { token: string; platform?: DevicePlatform; deviceName?: string }) => {
+    const { data } = await api.post('/notifications/devices/register', payload);
+    return data;
+  },
+  unregisterDevice: async (token: string) => {
+    await api.delete('/notifications/devices/unregister', { data: { token } });
+  },
+};
+
+export const dailyUpdatesApi = {
+  getMy: async () => {
+    const { data } = await api.get<DailyUpdateMyResponse>('/daily-updates/my');
+    return data;
+  },
+  getStatus: async () => {
+    const { data } = await api.get<DailyUpdateStatusResponse>('/daily-updates/status');
+    return data;
+  },
+  submit: async (message: string) => {
+    const { data } = await api.post<{ update: DailyUpdateDTO; workDate: string }>('/daily-updates', { message });
+    return data;
+  },
+  getAdminInbox: async () => {
+    const { data } = await api.get<DailyUpdateInboxResponse>('/daily-updates/admin/inbox');
+    return data;
+  },
+  getAdminThread: async (userId: number) => {
+    const { data } = await api.get<DailyUpdateThreadResponse>(`/daily-updates/admin/thread/${userId}`);
+    return data;
+  },
+  adminReply: async (userId: number, message: string) => {
+    const { data } = await api.post<{ update: DailyUpdateDTO }>(`/daily-updates/admin/reply/${userId}`, { message });
+    return data.update;
+  },
+  adminNudge: async (userId: number) => {
+    const { data } = await api.post<{ ok: boolean; message: string; pushSent: number }>(`/daily-updates/admin/nudge/${userId}`);
+    return data;
+  },
+  adminCleanup: async () => {
+    const { data } = await api.delete<{ ok: boolean; deletedCount: number; retentionDays: number }>('/daily-updates/admin/cleanup');
+    return data;
+  },
+};
+
+export const dashboardApi = {
+  get: async () => {
+    const { data } = await api.get<DashboardResponse>('/dashboard');
+    return data;
+  },
+  getNotifications: async () => {
+    const { data } = await api.get<{ notifications: NotificationDTO[] }>('/dashboard/notifications');
+    return data.notifications;
+  },
+};
+
+export const usersApi = {
+  list: async () => {
+    const { data } = await api.get<{ users: UserDTO[] }>('/users');
+    return data.users;
+  },
+  create: async (payload: {
+    name: string;
+    email: string;
+    password: string;
+    role: Role;
+    department?: string | null;
+    designation?: string | null;
+    avatarColor?: string;
+    sendWelcomeEmail?: boolean;
+  }) => {
+    const { data } = await api.post<{ user: UserDTO }>('/users', payload);
+    return data.user;
+  },
+  update: async (
+    id: number,
+    payload: {
+      name?: string;
+      email?: string;
+      password?: string;
+      role?: Role;
+      department?: string | null;
+      designation?: string | null;
+      avatarColor?: string;
+      isActive?: boolean;
+    },
+  ) => {
+    const { data } = await api.patch<{ user: UserDTO }>(`/users/${id}`, payload);
+    return data.user;
+  },
+  delete: async (id: number, transferToUserId?: number) => {
+    await api.delete(`/users/${id}`, { params: transferToUserId ? { transferToUserId } : undefined });
+  },
+};
+
+export const departmentsApi = {
+  list: async () => {
+    const { data } = await api.get<{ departments: DepartmentDTO[] }>('/departments');
+    return data.departments;
+  },
+  create: async (name: string) => {
+    const { data } = await api.post('/departments', { name });
+    return data;
+  },
+  rename: async (id: number, name: string) => {
+    const { data } = await api.patch(`/departments/${id}`, { name });
+    return data;
+  },
+  delete: async (id: number) => {
+    await api.delete(`/departments/${id}`);
+  },
+  createDesignation: async (departmentId: number, name: string) => {
+    const { data } = await api.post(`/departments/${departmentId}/designations`, { name });
+    return data;
+  },
+  renameDesignation: async (id: number, name: string) => {
+    const { data } = await api.patch(`/departments/designations/${id}`, { name });
+    return data;
+  },
+  deleteDesignation: async (id: number) => {
+    await api.delete(`/departments/designations/${id}`);
+  },
+};
+
+export const boardsApi = {
+  getAll: async () => {
+    const { data } = await api.get<{ members: UserDTO[]; tasks: TaskView[] }>('/boards');
+    return data;
+  },
+  get: async (userId: number) => {
+    const { data } = await api.get<{ boardOwner: UserDTO; tasks: TaskView[] }>(`/boards/${userId}`);
+    return data;
+  },
+};
+
+export const projectsApi = {
+  list: async () => {
+    const { data } = await api.get<{ projects: ProjectListItem[] }>('/projects');
+    return data.projects;
+  },
+  get: async (id: number) => {
+    const { data } = await api.get<{ project: ProjectDetail }>(`/projects/${id}`);
+    return data.project;
+  },
+  getTasks: async (id: number) => {
+    const { data } = await api.get<{ tasks: TaskView[] }>(`/projects/${id}/tasks`);
+    return data.tasks;
+  },
+  create: async (payload: { name: string; description?: string | null; status?: ProjectStatus; memberIds?: number[] }) => {
+    const { data } = await api.post<{ project: ProjectDetail }>('/projects', payload);
+    return data.project;
+  },
+  update: async (id: number, payload: { name?: string; description?: string | null; status?: ProjectStatus }) => {
+    const { data } = await api.patch<{ project: ProjectDetail }>(`/projects/${id}`, payload);
+    return data.project;
+  },
+  delete: async (id: number) => {
+    await api.delete(`/projects/${id}`);
+  },
+  addMember: async (projectId: number, userId: number, role: ProjectMemberRole = 'MEMBER') => {
+    const { data } = await api.post<{ project: ProjectDetail }>(`/projects/${projectId}/members`, { userId, role });
+    return data.project;
+  },
+  updateMemberRole: async (projectId: number, userId: number, role: ProjectMemberRole) => {
+    const { data } = await api.patch<{ project: ProjectDetail }>(`/projects/${projectId}/members/${userId}`, { role });
+    return data.project;
+  },
+  removeMember: async (projectId: number, userId: number) => {
+    await api.delete(`/projects/${projectId}/members/${userId}`);
+  },
+};
+
+export const tasksApi = {
+  get: async (id: number) => {
+    const { data } = await api.get<{ task: TaskView; comments: CommentDTO[] }>(`/tasks/${id}`);
+    return data;
+  },
+  create: async (payload: {
+    title: string;
+    description?: string | null;
+    status?: TaskStatus;
+    priority?: TaskPriority;
+    dueDate?: string | null;
+    assignedToId: number;
+    projectId?: number | null;
+  }) => {
+    const { data } = await api.post<{ task: TaskView }>('/tasks', payload);
+    return data.task;
+  },
+  bulkCreate: async (payload: {
+    title: string;
+    description?: string | null;
+    status?: TaskStatus;
+    priority?: TaskPriority;
+    dueDate?: string | null;
+    assigneeIds: number[];
+    projectId?: number | null;
+  }) => {
+    const { data } = await api.post<{ tasks: TaskView[] }>('/tasks/bulk', payload);
+    return data.tasks;
+  },
+  update: async (
+    id: number,
+    payload: {
+      title?: string;
+      description?: string | null;
+      status?: TaskStatus;
+      priority?: TaskPriority;
+      dueDate?: string | null;
+      assignedToId?: number;
+      projectId?: number | null;
+    },
+  ) => {
+    const { data } = await api.put<{ task: TaskView }>(`/tasks/${id}`, payload);
+    return data.task;
+  },
+  updateStatus: async (id: number, status: TaskStatus) => {
+    const { data } = await api.patch<{ task: TaskView }>(`/tasks/${id}/status`, { status });
+    return data.task;
+  },
+  move: async (id: number, payload: { status: TaskStatus; prevTaskId?: number | null; nextTaskId?: number | null }) => {
+    const { data } = await api.patch<{ task: TaskView }>(`/tasks/${id}/move`, payload);
+    return data.task;
+  },
+  delete: async (id: number) => {
+    await api.delete(`/tasks/${id}`);
+  },
+  addComment: async (taskId: number, content: string) => {
+    const { data } = await api.post<{ comment: CommentDTO }>(`/tasks/${taskId}/comments`, { content });
+    return data.comment;
+  },
+  deleteComment: async (taskId: number, commentId: number) => {
+    await api.delete(`/tasks/${taskId}/comments/${commentId}`);
+  },
+  uploadAttachments: async (taskId: number, files: File[]) => {
+    const formData = new FormData();
+    for (const file of files) {
+      formData.append('files', file);
+    }
+    const { data } = await api.post<{ attachments: TaskAttachmentDTO[] }>(`/tasks/${taskId}/attachments`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data.attachments;
+  },
+  deleteAttachment: async (taskId: number, attachmentId: number) => {
+    await api.delete(`/tasks/${taskId}/attachments/${attachmentId}`);
+  },
+};
+
+export const adminApi = {
+  getSystem: async () => {
+    const { data } = await api.get<SystemHealthResponse>('/admin/system');
+    return data;
+  },
+  getSettings: async () => {
+    const { data } = await api.get<{ settings: SystemSettings }>('/admin/settings');
+    return data.settings;
+  },
+  updateSettings: async (payload: Partial<SystemSettings>) => {
+    const { data } = await api.patch<{ settings: SystemSettings }>('/admin/settings', payload);
+    return data.settings;
+  },
+  flushCache: async () => {
+    const { data } = await api.post<{ flushedKeys: number }>('/admin/cache/flush');
+    return data;
+  },
+};
