@@ -2,10 +2,6 @@
   "name": "scalixdesk",
   "version": "1.0.0",
   "private": true,
-  "workspaces": [
-    "backend",
-    "frontend"
-  ],
   "packageManager": "pnpm@10.6.5",
   "engines": {
     "node": ">=20.11",
@@ -14,7 +10,7 @@
   "scripts": {
     "dev:backend": "pnpm --filter scalixdesk-backend dev",
     "dev:frontend": "pnpm --filter scalixdesk-frontend dev",
-    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "build": "npx --yes pnpm@10.6.5 install --frozen-lockfile && npx --yes pnpm@10.6.5 --filter scalixdesk-backend run build && npx --yes pnpm@10.6.5 --filter scalixdesk-frontend run build",
     "start": "node backend/dist/src/index.js",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
