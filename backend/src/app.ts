@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -33,6 +35,7 @@ export function createApp() {
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },
+      contentSecurityPolicy: false,
     }),
   );
 
@@ -92,6 +95,31 @@ export function createApp() {
   app.use('/api/notifications', authenticate, notificationsRoutes);
   app.use('/api/daily-updates', authenticate, dailyUpdatesRoutes);
   app.use('/api/admin', authenticate, adminRoutes);
+
+  // Serve built React frontend in single-server deployments (e.g. Hostinger Cloud Hosting)
+  const frontendDistCandidates = [
+    path.resolve(process.cwd(), 'frontend', 'dist'),
+    path.resolve(process.cwd(), '..', 'frontend', 'dist'),
+    path.resolve(__dirname, '..', '..', '..', 'frontend', 'dist'),
+  ];
+  const frontendDist = frontendDistCandidates.find((dir) => fs.existsSync(path.join(dir, 'index.html')));
+
+  if (frontendDist && env.NODE_ENV !== 'test') {
+    app.use(
+      '/assets',
+      express.static(path.join(frontendDist, 'assets'), { maxAge: '30d', immutable: true }),
+    );
+    app.use(express.static(frontendDist, { index: false }));
+
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) {
+        next();
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(path.join(frontendDist, 'index.html'));
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);
