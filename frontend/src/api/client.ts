@@ -1,4 +1,6 @@
 import { api } from '../lib/api';
+import { getMobileDeviceName, isNativeMobile } from '../lib/authStorage';
+import { useAuthStore } from '../store/auth.store';
 import type {
   AuthUser,
   CommentDTO,
@@ -18,6 +20,9 @@ import type {
   ProjectMemberRole,
   ProjectStatus,
   Role,
+  SecretCategory,
+  SecretItemDTO,
+  SecretRevealResponse,
   SmtpSettingsDTO,
   SystemHealthResponse,
   SystemSettings,
@@ -32,16 +37,24 @@ import type {
 
 export const authApi = {
   login: async (email: string, password: string) => {
+    const mobileFields = isNativeMobile()
+      ? { clientPlatform: 'mobile', deviceName: getMobileDeviceName() }
+      : {};
     const { data } = await api.post<{
       accessToken: string;
+      refreshToken?: string;
       user: AuthUser;
       settings: SystemSettings;
       workspace?: WorkspaceSettingsDTO;
-    }>('/auth/login', { email, password });
+    }>('/auth/login', { email, password, ...mobileFields });
     return data;
   },
   logout: async () => {
-    await api.post('/auth/logout');
+    const refreshToken = useAuthStore.getState().refreshToken;
+    const body: Record<string, string> = {};
+    if (refreshToken) body.refreshToken = refreshToken;
+    if (isNativeMobile()) body.clientPlatform = 'mobile';
+    await api.post('/auth/logout', body);
   },
   me: async () => {
     const { data } = await api.get<{
@@ -52,7 +65,14 @@ export const authApi = {
     return data;
   },
   changePassword: async (currentPassword: string, newPassword: string) => {
-    const { data } = await api.patch<{ accessToken: string }>('/users/me/password', { currentPassword, newPassword });
+    const mobileFields = isNativeMobile()
+      ? { clientPlatform: 'mobile', deviceName: getMobileDeviceName() }
+      : {};
+    const { data } = await api.patch<{ accessToken: string; refreshToken?: string }>('/users/me/password', {
+      currentPassword,
+      newPassword,
+      ...mobileFields,
+    });
     return data;
   },
 };
@@ -75,7 +95,14 @@ export const profileApi = {
     return data;
   },
   updatePassword: async (currentPassword: string, newPassword: string) => {
-    const { data } = await api.patch<{ accessToken: string }>('/users/me/password', { currentPassword, newPassword });
+    const mobileFields = isNativeMobile()
+      ? { clientPlatform: 'mobile', deviceName: getMobileDeviceName() }
+      : {};
+    const { data } = await api.patch<{ accessToken: string; refreshToken?: string }>('/users/me/password', {
+      currentPassword,
+      newPassword,
+      ...mobileFields,
+    });
     return data;
   },
   uploadAvatar: async (file: File) => {
@@ -446,5 +473,62 @@ export const adminApi = {
   flushCache: async () => {
     const { data } = await api.post<{ flushedKeys: number }>('/admin/cache/flush');
     return data;
+  },
+};
+
+export const secretSpaceApi = {
+  unlock: async (password: string) => {
+    const { data } = await api.post<{ vaultToken: string; expiresAt: string }>('/secret-space/unlock', { password });
+    return data;
+  },
+  list: async (vaultToken: string) => {
+    const { data } = await api.get<{ items: SecretItemDTO[] }>('/secret-space', {
+      headers: { 'X-Vault-Token': vaultToken },
+    });
+    return data.items;
+  },
+  reveal: async (id: number, vaultToken: string) => {
+    const { data } = await api.get<SecretRevealResponse>(`/secret-space/${id}/reveal`, {
+      headers: { 'X-Vault-Token': vaultToken },
+    });
+    return data;
+  },
+  create: async (
+    payload: {
+      title: string;
+      category: SecretCategory;
+      url?: string | null;
+      username?: string | null;
+      secret: string;
+      notes?: string | null;
+    },
+    vaultToken: string,
+  ) => {
+    const { data } = await api.post<{ item: SecretItemDTO }>('/secret-space', payload, {
+      headers: { 'X-Vault-Token': vaultToken },
+    });
+    return data.item;
+  },
+  update: async (
+    id: number,
+    payload: {
+      title?: string;
+      category?: SecretCategory;
+      url?: string | null;
+      username?: string | null;
+      secret?: string;
+      notes?: string | null;
+    },
+    vaultToken: string,
+  ) => {
+    const { data } = await api.put<{ item: SecretItemDTO }>(`/secret-space/${id}`, payload, {
+      headers: { 'X-Vault-Token': vaultToken },
+    });
+    return data.item;
+  },
+  delete: async (id: number, vaultToken: string) => {
+    await api.delete(`/secret-space/${id}`, {
+      headers: { 'X-Vault-Token': vaultToken },
+    });
   },
 };

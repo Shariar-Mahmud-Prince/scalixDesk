@@ -55,6 +55,17 @@ enum NotificationType {
   DAILY_UPDATE
 }
 
+enum SecretCategory {
+  SERVER
+  HOSTING
+  DOMAIN
+  DATABASE
+  API_KEY
+  SOCIAL
+  CLIENT
+  OTHER
+}
+
 model User {
   id           Int      @id @default(autoincrement())
   name         String   @db.VarChar(120)
@@ -84,6 +95,8 @@ model User {
   notifications       Notification[]
   activityLogs        ActivityLog[]
   refreshTokens       RefreshToken[]
+  createdSecrets      SecretItem[]     @relation("SecretCreator")
+  updatedSecrets      SecretItem[]     @relation("SecretUpdater")
 
   @@index([department])
   @@index([isActive])
@@ -197,6 +210,7 @@ model RefreshToken {
   expiresAt  DateTime  @map("expires_at")
   revokedAt  DateTime? @map("revoked_at")
   replacedAt DateTime? @map("replaced_at")
+  deviceName String?   @map("device_name") @db.VarChar(120)
   userAgent  String?   @map("user_agent") @db.VarChar(255)
   ipAddress  String?   @map("ip_address") @db.VarChar(64)
   createdAt  DateTime  @default(now()) @map("created_at")
@@ -341,4 +355,26 @@ model SmtpSettings {
   updatedAt         DateTime @updatedAt @map("updated_at")
 
   @@map("smtp_settings")
+}
+
+model SecretItem {
+  id              Int            @id @default(autoincrement())
+  title           String         @db.VarChar(200)
+  category        SecretCategory @default(OTHER)
+  url             String?        @db.VarChar(500)
+  username        String?        @db.VarChar(255)
+  secretEncrypted String         @map("secret_encrypted") @db.Text
+  notesEncrypted  String?        @map("notes_encrypted") @db.Text
+  createdById     Int            @map("created_by_id")
+  updatedById     Int            @map("updated_by_id")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  createdBy User @relation("SecretCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy User @relation("SecretUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
+
+  @@index([category])
+  @@index([createdById])
+  @@index([updatedAt])
+  @@map("secret_items")
 }

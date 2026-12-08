@@ -2,7 +2,8 @@ import { useEffect, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from './store/auth.store';
-import { refreshSession } from './lib/api';
+import { initializeAuth } from './lib/api';
+import { useMobileBridge } from './lib/mobile';
 import { AppLayout } from './components/layout/AppLayout';
 import { ToastContainer } from './components/ui/ToastContainer';
 import { LoginPage } from './pages/LoginPage';
@@ -14,6 +15,7 @@ import { AdminPanelPage } from './pages/AdminPanelPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { DailyUpdatesPage } from './pages/DailyUpdatesPage';
 import { NotificationsPage } from './pages/NotificationsPage';
+import { SecretSpacePage } from './pages/SecretSpacePage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -51,45 +53,63 @@ function AdminRoute({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+function MobileBridgeHost() {
+  useMobileBridge();
+  return null;
+}
+
 export function App() {
   const isInitialized = useAuthStore((s) => s.isInitialized);
 
   useEffect(() => {
     if (!isInitialized) {
-      void refreshSession();
+      void initializeAuth();
     }
   }, [isInitialized]);
 
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route
-            element={
-              <ProtectedRoute>
-                <AppLayout />
-              </ProtectedRoute>
-            }
-          >
-            <Route path="/" element={<DashboardPage />} />
-            <Route path="/team" element={<TeamBoardPage />} />
-            <Route path="/boards/:userId" element={<UserBoardPage />} />
-            <Route path="/projects/:id" element={<ProjectSpacePage />} />
-            <Route path="/daily-updates" element={<DailyUpdatesPage />} />
-            <Route path="/notifications" element={<NotificationsPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
+        <MobileBridgeHost />
+        {!isInitialized ? (
+          <FullPageLoader />
+        ) : (
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
             <Route
-              path="/admin"
               element={
-                <AdminRoute>
-                  <AdminPanelPage />
-                </AdminRoute>
+                <ProtectedRoute>
+                  <AppLayout />
+                </ProtectedRoute>
               }
-            />
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+            >
+              <Route path="/" element={<DashboardPage />} />
+              <Route path="/team" element={<TeamBoardPage />} />
+              <Route path="/boards/:userId" element={<UserBoardPage />} />
+              <Route path="/projects/:id" element={<ProjectSpacePage />} />
+              <Route path="/daily-updates" element={<DailyUpdatesPage />} />
+              <Route path="/notifications" element={<NotificationsPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route
+                path="/admin"
+                element={
+                  <AdminRoute>
+                    <AdminPanelPage />
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/secret-space"
+                element={
+                  <AdminRoute>
+                    <SecretSpacePage />
+                  </AdminRoute>
+                }
+              />
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        )}
       </BrowserRouter>
       <ToastContainer />
     </QueryClientProvider>

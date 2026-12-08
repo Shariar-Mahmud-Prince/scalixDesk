@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { getInitials } from '../../lib/format';
+import { resolveAssetUrl } from '../../lib/api';
 
 interface AvatarProps {
   name: string;
@@ -19,11 +20,12 @@ const SIZES = {
 
 export function Avatar({ name, color = '#4f46e5', avatarUrl, size = 'md', className = '' }: AvatarProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const resolvedUrl = resolveAssetUrl(avatarUrl);
 
-  if (avatarUrl && !imgFailed) {
+  if (resolvedUrl && !imgFailed) {
     return (
       <img
-        src={avatarUrl}
+        src={resolvedUrl}
         alt={name}
         title={name}
         onError={() => setImgFailed(true)}

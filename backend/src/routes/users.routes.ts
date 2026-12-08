@@ -17,6 +17,7 @@ import {
   updateUserSchema,
 } from '../validation/schemas';
 import { badRequest, conflict, notFound } from '../utils/errors';
+import { passwordRateLimit } from '../middleware/rateLimits';
 import { listUsers, getUserById } from '../services/user.service';
 import { toAuthUser, toUserDTO, userAuthSelect, userDetailSelect } from '../services/dto';
 import { invalidate } from '../services/invalidation';
@@ -117,6 +118,7 @@ router.patch(
 
 router.patch(
   '/me/password',
+  passwordRateLimit,
   validate({ body: changePasswordSchema }),
   asyncHandler(async (req, res) => {
     const actor = currentUser(req);
@@ -130,9 +132,26 @@ router.patch(
 
     await prisma.user.update({ where: { id: actor.id }, data: { passwordHash: await bcrypt.hash(newPassword, 12) } });
     await revokeAllUserTokens(actor.id);
-    const refreshToken = await issueRefreshToken(actor.id, { userAgent: req.get('user-agent') ?? undefined, ipAddress: req.ip });
+    const bodyPlatform =
+      req.body && typeof (req.body as { clientPlatform?: unknown }).clientPlatform === 'string'
+        ? (req.body as { clientPlatform: string }).clientPlatform.trim().toLowerCase()
+        : '';
+    const bodyDevice =
+      req.body && typeof (req.body as { deviceName?: unknown }).deviceName === 'string'
+        ? (req.body as { deviceName: string }).deviceName.trim()
+        : undefined;
+    const isMobile = (req.get('x-client-platform') || '').trim().toLowerCase() === 'mobile' || bodyPlatform === 'mobile';
+    const refreshToken = await issueRefreshToken(actor.id, {
+      deviceName: req.get('x-device-name') ?? bodyDevice ?? (isMobile ? 'ScalixDesk Mobile' : undefined),
+      userAgent: req.get('user-agent') ?? undefined,
+      ipAddress: req.ip,
+    });
     res.cookie(REFRESH_COOKIE_NAME, refreshToken, refreshCookieOptions());
-    res.json({ accessToken: signAccessToken(actor), message: 'Password updated successfully' });
+    res.json({
+      accessToken: signAccessToken(actor),
+      ...(isMobile ? { refreshToken } : {}),
+      message: 'Password updated successfully',
+    });
   }),
 );
 

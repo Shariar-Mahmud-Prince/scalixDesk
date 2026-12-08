@@ -60,3 +60,16 @@ export function getWorkspaceNow(timeZone: string = 'Asia/Dhaka', date: Date = ne
     dayOfWeek: WEEKDAY_MAP[weekday] ?? date.getUTCDay(),
   };
 }
+
+/**
+ * True only when reminders are enabled, the workspace-local weekday is a configured
+ * working day, and the workspace-local clock matches the configured HH:mm.
+ */
+export function matchesDailyReminderWindow(
+  now: WorkspaceNow,
+  settings: { dailyReminderEnabled: boolean; dailyReminderDays: number[]; dailyReminderTime: string },
+): boolean {
+  if (!settings.dailyReminderEnabled) return false;
+  if (!settings.dailyReminderDays.includes(now.dayOfWeek)) return false;
+  return now.hhmm === settings.dailyReminderTime;
+}

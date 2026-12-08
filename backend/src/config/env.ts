@@ -43,7 +43,15 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-const MOBILE_WEBVIEW_ORIGINS = ['capacitor://localhost', 'http://localhost', 'https://localhost'];
+const REQUIRED_ORIGINS = [
+  'https://scalixdesk.scalixweb.com',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'capacitor://localhost',
+  'http://localhost',
+  'https://localhost',
+];
 
 export const env = {
   ...parsed.data,
@@ -52,7 +60,7 @@ export const env = {
       ...parsed.data.CORS_ORIGIN.split(',')
         .map((origin) => origin.trim())
         .filter(Boolean),
-      ...MOBILE_WEBVIEW_ORIGINS,
+      ...REQUIRED_ORIGINS,
     ]),
   ],
   appUrl: (parsed.data.APP_URL || parsed.data.CORS_ORIGIN.split(',')[0]?.trim() || 'http://localhost:5173').replace(/\/$/, ''),

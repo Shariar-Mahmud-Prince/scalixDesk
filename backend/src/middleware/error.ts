@@ -56,10 +56,12 @@ export function errorHandler(error: unknown, req: Request, res: Response, _next:
   }
 
   logger.error(`Unhandled error on ${req.method} ${req.originalUrl}`, error);
+  const raw = error instanceof Error ? error.message : '';
+  const leaky = /password|secret|token|private[_ -]?key|BEGIN |firebase/i.test(raw);
   res.status(500).json({
     error: {
       code: 'INTERNAL_ERROR',
-      message: env.isProduction ? 'Internal server error' : (error as Error)?.message ?? 'Internal server error',
+      message: env.isProduction || env.NODE_ENV === 'test' || leaky ? 'Internal server error' : raw || 'Internal server error',
     },
   });
 }

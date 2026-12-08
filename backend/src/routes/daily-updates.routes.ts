@@ -172,7 +172,7 @@ router.post(
           type: NotificationType.DAILY_UPDATE,
           title: `Daily Update from ${actor.name}`,
           body: preview,
-          channelId: 'scalix_updates',
+          channelId: 'scalix_updates_v3',
           data: {
             route: `/daily-updates?userId=${actor.id}`,
             userId: String(actor.id),
@@ -369,7 +369,7 @@ router.post(
       type: NotificationType.DAILY_UPDATE,
       title: `Reply from ${actor.name}`,
       body: preview,
-      channelId: 'scalix_updates',
+      channelId: 'scalix_updates_v3',
       data: { route: '/daily-updates', workDate },
     });
 
@@ -403,7 +403,7 @@ router.post(
       type: NotificationType.DAILY_REMINDER,
       title,
       body,
-      channelId: 'scalix_reminders',
+      channelId: 'scalix_reminders_v3',
       data: { route: '/daily-updates', nudgedBy: actor.name },
     });
 

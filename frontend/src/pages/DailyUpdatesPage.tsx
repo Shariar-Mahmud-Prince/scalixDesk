@@ -16,6 +16,7 @@ import { useAuthStore } from '../store/auth.store';
 import { useUIStore } from '../store/ui.store';
 import { getErrorMessage } from '../lib/api';
 import { formatRelativeTime } from '../lib/format';
+import { triggerHaptic } from '../lib/mobile';
 import { Avatar } from '../components/ui/Avatar';
 import type { DailyUpdateDTO } from '../types';
 
@@ -66,6 +67,7 @@ function MemberDailyUpdatesView() {
     mutationFn: (text: string) => dailyUpdatesApi.submit(text),
     onSuccess: () => {
       setMessage('');
+      triggerHaptic();
       void queryClient.invalidateQueries({ queryKey: ['daily-updates-my'] });
       void queryClient.invalidateQueries({ queryKey: ['daily-updates-status'] });
       pushToast('success', 'Daily work update submitted');
@@ -88,7 +90,7 @@ function MemberDailyUpdatesView() {
   };
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-10.5rem)] max-w-3xl flex-col lg:h-[calc(100vh-7rem)]">
+    <div className="mx-auto flex h-[calc(100dvh-10.5rem)] max-w-3xl flex-col lg:h-[calc(100dvh-7rem)]">
       {/* Status Banner */}
       <div
         className={`mb-3 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${
@@ -211,9 +213,14 @@ function AdminDailyUpdatesInbox() {
   const pushToast = useUIStore((s) => s.pushToast);
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialUserId = Number(searchParams.get('userId')) || null;
+  const paramUserId = Number(searchParams.get('userId')) || null;
 
-  const [selectedUserId, setSelectedUserId] = useState<number | null>(initialUserId);
+  const [selectedUserId, setSelectedUserId] = useState<number | null>(paramUserId);
+
+  // Sync selected member when deep-linked from a notification tap or Back button
+  useEffect(() => {
+    setSelectedUserId(paramUserId);
+  }, [paramUserId]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'pending' | 'submitted'>('all');
   const [replyText, setReplyText] = useState('');
@@ -248,6 +255,7 @@ function AdminDailyUpdatesInbox() {
     mutationFn: ({ userId, text }: { userId: number; text: string }) => dailyUpdatesApi.adminReply(userId, text),
     onSuccess: () => {
       setReplyText('');
+      triggerHaptic();
       void queryClient.invalidateQueries({ queryKey: ['daily-updates-admin-thread', selectedUserId] });
       void queryClient.invalidateQueries({ queryKey: ['daily-updates-admin-inbox'] });
     },
@@ -294,7 +302,7 @@ function AdminDailyUpdatesInbox() {
   );
 
   return (
-    <div className="flex h-[calc(100vh-10.5rem)] flex-col lg:h-[calc(100vh-7rem)]">
+    <div className="flex h-[calc(100dvh-10.5rem)] flex-col lg:h-[calc(100dvh-7rem)]">
       {/* Header Summary Strip */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>

@@ -19,6 +19,43 @@ export interface AccessTokenPayload {
   role: string;
 }
 
+export interface VaultTokenPayload {
+  sub: string;
+  userId: number;
+  purpose: 'vault';
+}
+
+const VAULT_TOKEN_EXPIRES_IN = '15m';
+
+export function signVaultToken(userId: number): { vaultToken: string; expiresAt: string } {
+  const vaultToken = jwt.sign({ userId, purpose: 'vault' }, env.JWT_ACCESS_SECRET, {
+    subject: String(userId),
+    expiresIn: VAULT_TOKEN_EXPIRES_IN,
+    issuer: JWT_ISSUER,
+    audience: 'scalixdesk-vault',
+    algorithm: 'HS256',
+  });
+  const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+  return { vaultToken, expiresAt };
+}
+
+export function verifyVaultToken(token: string): VaultTokenPayload {
+  const payload = jwt.verify(token, env.JWT_ACCESS_SECRET, {
+    issuer: JWT_ISSUER,
+    audience: 'scalixdesk-vault',
+    algorithms: ['HS256'],
+  });
+  if (
+    typeof payload === 'string' ||
+    !payload.sub ||
+    payload.purpose !== 'vault' ||
+    typeof payload.userId !== 'number'
+  ) {
+    throw unauthorized('Invalid vault token');
+  }
+  return payload as VaultTokenPayload;
+}
+
 export function signAccessToken(user: Pick<AuthUser, 'id' | 'role'>): string {
   return jwt.sign({ role: user.role }, env.JWT_ACCESS_SECRET, {
     subject: String(user.id),
@@ -59,6 +96,7 @@ export function clearRefreshCookieOptions(): CookieOptions {
 }
 
 interface ClientMeta {
+  deviceName?: string;
   userAgent?: string;
   ipAddress?: string;
 }
@@ -71,6 +109,7 @@ export async function issueRefreshToken(userId: number, meta: ClientMeta, family
       tokenHash: hashRefreshToken(rawToken),
       familyId,
       expiresAt: new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000),
+      deviceName: meta.deviceName?.slice(0, 120),
       userAgent: meta.userAgent?.slice(0, 255),
       ipAddress: meta.ipAddress?.slice(0, 64),
     },

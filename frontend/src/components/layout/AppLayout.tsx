@@ -1,12 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Capacitor } from '@capacitor/core';
 import {
   Bell,
   ChevronDown,
   ChevronRight,
   FolderKanban,
   FolderLock,
+  KeyRound,
   LayoutDashboard,
   Layers,
   Menu,
@@ -32,6 +34,8 @@ import {
 } from '../../api/client';
 import { useAuthStore } from '../../store/auth.store';
 import { resolveIsDark, useUIStore } from '../../store/ui.store';
+import { triggerHaptic } from '../../lib/mobile';
+import { cleanupNativePushOnLogout, syncNotificationsToNativeDrawer } from '../../mobile/pushNotifications';
 import { Avatar } from '../ui/Avatar';
 import { NotificationBellPopup, ProfileMenuPopup } from '../ui/Popups';
 import { AssignTaskModal } from '../tasks/AssignTaskModal';
@@ -81,20 +85,31 @@ export function AppLayout() {
     staleTime: 5 * 60_000,
   });
 
+  const isNative = Capacitor.isNativePlatform();
+
   const { data: notifData } = useQuery({
     queryKey: ['notifications'],
     queryFn: () => notificationsApi.list({ limit: 30 }),
-    refetchInterval: 20_000,
+    refetchInterval: isNative ? 12_000 : 20_000,
+    refetchIntervalInBackground: isNative,
   });
 
   const { data: dailyStatus } = useQuery({
     queryKey: ['daily-updates-status'],
     queryFn: dailyUpdatesApi.getStatus,
-    refetchInterval: 30_000,
+    refetchInterval: isNative ? 15_000 : 30_000,
+    refetchIntervalInBackground: isNative,
   });
 
   const notifications = notifData?.notifications ?? [];
   const unreadNotifCount = notifData?.unreadCount ?? 0;
+
+  // Bridge any newly arrived server notifications (Daily Updates, Replies, Reminders, Task alerts)
+  // directly into the Android/iOS system notification drawer with sound & vibration.
+  useEffect(() => {
+    if (!isNative || !user?.id || !notifData?.notifications?.length) return;
+    void syncNotificationsToNativeDrawer(notifData.notifications, user.id);
+  }, [isNative, user?.id, notifData]);
 
   const markReadMutation = useMutation({
     mutationFn: (id: number) => notificationsApi.markRead(id),
@@ -160,6 +175,7 @@ export function AppLayout() {
 
   const handleLogout = async () => {
     try {
+      await cleanupNativePushOnLogout();
       await authApi.logout();
     } catch {
       // clear locally regardless
@@ -185,6 +201,7 @@ export function AppLayout() {
     if (p.startsWith('/notifications')) return 'Alerts';
     if (p.startsWith('/settings')) return 'Settings';
     if (p.startsWith('/admin')) return 'Admin Panel';
+    if (p.startsWith('/secret-space')) return 'Secret Space';
     return activeWorkspace.workspaceName;
   }, [location.pathname, activeWorkspace.workspaceName]);
 
@@ -288,10 +305,16 @@ export function AppLayout() {
             Settings
           </NavLink>
           {user?.role === 'ADMIN' && (
-            <NavLink to="/admin" onClick={() => setMobileSidebarOpen(false)} className={navLinkClass}>
-              <Shield className="h-4 w-4 shrink-0 text-amber-500" />
-              Admin Panel
-            </NavLink>
+            <>
+              <NavLink to="/admin" onClick={() => setMobileSidebarOpen(false)} className={navLinkClass}>
+                <Shield className="h-4 w-4 shrink-0 text-amber-500" />
+                Admin Panel
+              </NavLink>
+              <NavLink to="/secret-space" onClick={() => setMobileSidebarOpen(false)} className={navLinkClass}>
+                <KeyRound className="h-4 w-4 shrink-0 text-indigo-500" />
+                Secret Space
+              </NavLink>
+            </>
           )}
         </div>
 
@@ -514,6 +537,7 @@ export function AppLayout() {
         >
           <NavLink
             to="/team"
+            onClick={() => triggerHaptic()}
             className={({ isActive }) =>
               `flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
                 isActive || location.pathname.startsWith('/boards/')
@@ -528,7 +552,10 @@ export function AppLayout() {
 
           <button
             type="button"
-            onClick={() => setProjectsSheetOpen(true)}
+            onClick={() => {
+              triggerHaptic();
+              setProjectsSheetOpen(true);
+            }}
             className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
               location.pathname.startsWith('/projects/')
                 ? 'text-indigo-600 dark:text-indigo-400'
@@ -541,6 +568,7 @@ export function AppLayout() {
 
           <NavLink
             to="/daily-updates"
+            onClick={() => triggerHaptic()}
             className={({ isActive }) =>
               `relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
                 isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'
@@ -560,6 +588,7 @@ export function AppLayout() {
 
           <NavLink
             to="/notifications"
+            onClick={() => triggerHaptic()}
             className={({ isActive }) =>
               `relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
                 isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'
@@ -579,6 +608,7 @@ export function AppLayout() {
 
           <NavLink
             to="/settings"
+            onClick={() => triggerHaptic()}
             className={({ isActive }) =>
               `flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
                 isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'

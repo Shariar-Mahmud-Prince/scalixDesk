@@ -19,12 +19,16 @@ export type ActivityAction =
   | 'user.created'
   | 'user.updated'
   | 'user.deleted'
-  | 'settings.updated';
+  | 'settings.updated'
+  | 'SECRET_CREATED'
+  | 'SECRET_VIEWED'
+  | 'SECRET_UPDATED'
+  | 'SECRET_DELETED';
 
 export interface ActivityInput {
   userId: number | null;
   action: ActivityAction;
-  entityType: 'TASK' | 'PROJECT' | 'USER' | 'COMMENT' | 'SETTINGS';
+  entityType: 'TASK' | 'PROJECT' | 'USER' | 'COMMENT' | 'SETTINGS' | 'SECRET_ITEM';
   entityId: number;
   projectId?: number | null;
   metadata?: Prisma.InputJsonValue;

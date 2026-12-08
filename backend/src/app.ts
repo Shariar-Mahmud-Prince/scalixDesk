@@ -6,7 +6,6 @@ import cors from 'cors';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import morgan from 'morgan';
-import rateLimit from 'express-rate-limit';
 import { env } from './config/env';
 import { authenticate } from './middleware/auth';
 import { errorHandler, notFoundHandler } from './middleware/error';
@@ -23,6 +22,8 @@ import adminRoutes from './routes/admin.routes';
 import workspaceRoutes from './routes/workspace.routes';
 import notificationsRoutes from './routes/notifications.routes';
 import dailyUpdatesRoutes from './routes/daily-updates.routes';
+import secretSpaceRoutes from './routes/secret-space.routes';
+import { apiRateLimit } from './middleware/rateLimits';
 
 export function createApp() {
   const app = express();
@@ -34,8 +35,23 @@ export function createApp() {
 
   app.use(
     helmet({
-      crossOriginResourcePolicy: { policy: 'cross-origin' },
-      contentSecurityPolicy: false,
+      crossOriginResourcePolicy: { policy: 'same-origin' },
+      crossOriginEmbedderPolicy: false,
+      contentSecurityPolicy: {
+        useDefaults: true,
+        directives: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'self'"],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'self'"],
+          scriptSrc: ["'self'", "'unsafe-inline'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+          connectSrc: ["'self'", 'https://scalixdesk.scalixweb.com'],
+          fontSrc: ["'self'", 'data:'],
+          formAction: ["'self'"],
+        },
+      },
     }),
   );
 
@@ -54,7 +70,7 @@ export function createApp() {
       },
       credentials: true,
       methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Client-Platform', 'X-Vault-Token', 'X-Device-Name'],
     }),
   );
 
@@ -67,18 +83,21 @@ export function createApp() {
     app.use(morgan(env.isProduction ? 'combined' : 'dev'));
   }
 
-  const apiLimiter = rateLimit({
-    windowMs: 60 * 1000,
-    limit: 300,
-    standardHeaders: 'draft-7',
-    legacyHeaders: false,
-    skip: (req) => req.path === '/health',
-    message: { error: { code: 'TOO_MANY_REQUESTS', message: 'Rate limit exceeded. Slow down and retry.' } },
-  });
-  app.use('/api', apiLimiter);
+  app.use('/api', apiRateLimit);
 
-  // Static uploaded avatars & workspace logos
-  app.use('/uploads', express.static(UPLOADS_ROOT, { maxAge: '7d', etag: true }));
+  // Images must be embeddable from the web app and the Capacitor origin.
+  // SVG is not accepted; CSP sandbox still blocks active content if one is ever stored.
+  app.use('/uploads', (req, res, next) => {
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'none'; sandbox");
+    res.setHeader('Cache-Control', 'public, max-age=604800');
+    if (req.path.toLowerCase().endsWith('.svg')) {
+      res.status(404).end();
+      return;
+    }
+    next();
+  }, express.static(UPLOADS_ROOT, { maxAge: '7d', etag: true, fallthrough: true }));
 
   // Public routes
   app.use('/api/health', healthRoutes);
@@ -94,6 +113,7 @@ export function createApp() {
   app.use('/api/workspace', authenticate, workspaceRoutes);
   app.use('/api/notifications', authenticate, notificationsRoutes);
   app.use('/api/daily-updates', authenticate, dailyUpdatesRoutes);
+  app.use('/api/secret-space', authenticate, secretSpaceRoutes);
   app.use('/api/admin', authenticate, adminRoutes);
 
   // Serve built React frontend in single-server deployments (e.g. Hostinger Cloud Hosting)

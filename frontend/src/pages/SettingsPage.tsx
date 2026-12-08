@@ -9,8 +9,6 @@ import {
   Check,
   CheckCircle2,
   Database,
-  Eye,
-  EyeOff,
   Image as ImageIcon,
   LayoutGrid,
   Layers,
@@ -36,8 +34,16 @@ import { adminApi, authApi, profileApi, workspaceApi } from '../api/client';
 import { useAuthStore } from '../store/auth.store';
 import { useUIStore } from '../store/ui.store';
 import { getErrorMessage } from '../lib/api';
+import { IMAGE_ACCEPT, normalizeImageFile } from '../lib/images';
 import { Avatar } from '../components/ui/Avatar';
+import { PasswordInput } from '../components/ui/PasswordInput';
 import { DailyUpdatesPushTab } from '../components/settings/DailyUpdatesPushTab';
+import {
+  cleanupNativePushOnLogout,
+  sendTestLocalNotification,
+  triggerManualPushRegistration,
+  usePushStatusStore,
+} from '../mobile/pushNotifications';
 import {
   DEFAULT_USER_PREFERENCES,
   type DefaultViewPreference,
@@ -124,6 +130,7 @@ function ProfileTab() {
   const updateUser = useAuthStore((s) => s.updateUser);
   const pushToast = useUIStore((s) => s.pushToast);
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [name, setName] = useState(user?.name ?? '');
@@ -195,16 +202,17 @@ function ProfileTab() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      pushToast('error', 'Please choose a JPEG, PNG, or WebP image.');
+    const image = normalizeImageFile(file);
+    if (!image) {
+      pushToast('error', 'Please choose a JPEG, PNG, WebP, GIF, BMP, AVIF, HEIC, TIFF, or ICO image.');
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
+    if (image.size > 2 * 1024 * 1024) {
       pushToast('error', 'Image must be 2MB or smaller.');
       return;
     }
-    setPreviewUrl(URL.createObjectURL(file));
-    avatarUploadMutation.mutate(file);
+    setPreviewUrl(URL.createObjectURL(image));
+    avatarUploadMutation.mutate(image);
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -250,7 +258,7 @@ function ProfileTab() {
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept={IMAGE_ACCEPT}
               onChange={handleFileChange}
               className="hidden"
             />
@@ -360,6 +368,30 @@ function ProfileTab() {
           </button>
         </div>
       </form>
+
+      {user.role === 'ADMIN' && (
+        <div className="flex flex-wrap items-center justify-between gap-3 p-6">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+              <Lock className="h-5 w-5" />
+            </span>
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Secret Space (Admin Vault)</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Access encrypted server logins, hosting panels, API keys, and client credentials.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/secret-space')}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-500"
+          >
+            <Shield className="h-3.5 w-3.5" />
+            Open Secret Space
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -378,14 +410,11 @@ function SecurityTab() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showCurrent, setShowCurrent] = useState(false);
-  const [showNew, setShowNew] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
 
   const mutation = useMutation({
     mutationFn: () => profileApi.updatePassword(currentPassword, newPassword),
-    onSuccess: ({ accessToken }) => {
-      setAccessToken(accessToken);
+    onSuccess: ({ accessToken, refreshToken }) => {
+      setAccessToken(accessToken, refreshToken);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
@@ -405,6 +434,7 @@ function SecurityTab() {
 
   const handleSignOut = async () => {
     try {
+      await cleanupNativePushOnLogout();
       await authApi.logout();
     } catch {
       // ignore
@@ -432,45 +462,27 @@ function SecurityTab() {
         <div className="max-w-md space-y-3.5">
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Current Password</label>
-            <div className="relative">
-              <input
-                type={showCurrent ? 'text' : 'password'}
-                required
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                className="glass-input w-full py-2 pr-9 pl-3 text-sm"
-              />
-              <button
-                type="button"
-                onClick={() => setShowCurrent((v) => !v)}
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                aria-label="Toggle current password visibility"
-              >
-                {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
+            <PasswordInput
+              required
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className="glass-input"
+              toggleLabel="current password"
+            />
           </div>
 
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">New Password</label>
-            <div className="relative">
-              <input
-                type={showNew ? 'text' : 'password'}
-                required
-                minLength={8}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="glass-input w-full py-2 pr-9 pl-3 text-sm"
-              />
-              <button
-                type="button"
-                onClick={() => setShowNew((v) => !v)}
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                aria-label="Toggle new password visibility"
-              >
-                {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
+            <PasswordInput
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="glass-input"
+              toggleLabel="new password"
+            />
             {newPassword.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
                 <span className={hasMinLen ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}>
@@ -490,24 +502,15 @@ function SecurityTab() {
             <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
               Confirm New Password
             </label>
-            <div className="relative">
-              <input
-                type={showConfirm ? 'text' : 'password'}
-                required
-                minLength={8}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="glass-input w-full py-2 pr-9 pl-3 text-sm"
-              />
-              <button
-                type="button"
-                onClick={() => setShowConfirm((v) => !v)}
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                aria-label="Toggle confirm password visibility"
-              >
-                {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
+            <PasswordInput
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="glass-input"
+              toggleLabel="confirm password"
+            />
             {confirmPassword.length > 0 && (
               <p className={`mt-1 text-[11px] ${passwordsMatch ? 'text-emerald-600' : 'text-rose-500'}`}>
                 {passwordsMatch ? 'Passwords match' : 'Passwords do not match'}
@@ -734,6 +737,18 @@ function NotificationsTab() {
   const updateUser = useAuthStore((s) => s.updateUser);
   const pushToast = useUIStore((s) => s.pushToast);
   const queryClient = useQueryClient();
+  const pushRegStatus = usePushStatusStore((s) => s.status);
+  const pushLastError = usePushStatusStore((s) => s.lastError);
+
+  const handleTestDrawerNotification = async () => {
+    const res = await sendTestLocalNotification();
+    pushToast(res.ok ? 'success' : 'error', res.message);
+  };
+
+  const handleReRegisterPush = async () => {
+    const res = await triggerManualPushRegistration();
+    pushToast(res.ok ? 'success' : 'error', res.message);
+  };
 
   const notif = user?.preferences?.notifications ?? DEFAULT_USER_PREFERENCES.notifications;
 
@@ -805,6 +820,61 @@ function NotificationsTab() {
           </div>
         );
       })}
+
+      {/* Mobile Notification Drawer & FCM Diagnostics */}
+      <div className="space-y-3 p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold text-slate-900 dark:text-white">
+              Android Notification Drawer &amp; Push Diagnostics
+            </p>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              Verify system drawer alerts, notification sound, and Firebase Cloud Messaging registration on this device.
+            </p>
+          </div>
+          <span
+            className={`inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${
+              pushRegStatus === 'registered'
+                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                : pushRegStatus === 'permission_denied'
+                  ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                  : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+            }`}
+          >
+            FCM:{' '}
+            {pushRegStatus === 'registered'
+              ? 'Registered'
+              : pushRegStatus === 'permission_denied'
+                ? 'Permission Denied'
+                : 'Not Registered'}
+          </span>
+        </div>
+
+        {pushLastError && (
+          <p className="rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-600 dark:bg-slate-950/60 dark:text-slate-400">
+            Status detail: {pushLastError}
+          </p>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleTestDrawerNotification}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-500"
+          >
+            <Bell className="h-3.5 w-3.5" />
+            Test Drawer Notification (Local)
+          </button>
+          <button
+            type="button"
+            onClick={handleReRegisterPush}
+            className="glass-btn inline-flex min-h-[40px] items-center gap-1.5 px-3.5 py-2 text-xs font-semibold"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Re-register Push Token
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -887,15 +957,16 @@ function WorkspaceTab() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      pushToast('error', 'Logo must be a JPEG, PNG, or WebP image.');
+    const image = normalizeImageFile(file);
+    if (!image) {
+      pushToast('error', 'Logo must be a JPEG, PNG, WebP, GIF, BMP, AVIF, HEIC, TIFF, or ICO image.');
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
+    if (image.size > 2 * 1024 * 1024) {
       pushToast('error', 'Logo must be 2MB or smaller.');
       return;
     }
-    logoUploadMutation.mutate(file);
+    logoUploadMutation.mutate(image);
   };
 
   const addDepartment = () => {
@@ -969,11 +1040,11 @@ function WorkspaceTab() {
                 </button>
               )}
             </div>
-            <p className="text-[11px] text-slate-400">Appears in the sidebar brand header. PNG, JPEG, or WebP (max 2MB).</p>
+            <p className="text-[11px] text-slate-400">Appears in the sidebar brand header. Common image formats, max 2MB.</p>
             <input
               ref={logoInputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept={IMAGE_ACCEPT}
               onChange={handleLogoChange}
               className="hidden"
             />
@@ -1153,7 +1224,6 @@ function SmtpTab() {
   const [secure, setSecure] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [fromName, setFromName] = useState('ScalixDesk');
   const [fromEmail, setFromEmail] = useState('');
   const [hasPassword, setHasPassword] = useState(false);
@@ -1344,24 +1414,14 @@ function SmtpTab() {
                   </span>
                 )}
               </div>
-              <div className="relative">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={hasPassword ? 'Leave blank to keep existing password' : 'App password or SMTP secret'}
-                  className="glass-input w-full py-2 pr-9 pl-3 text-sm"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                  aria-label="Toggle SMTP password visibility"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
+              <PasswordInput
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={hasPassword ? 'Leave blank to keep existing password' : 'App password or SMTP secret'}
+                className="glass-input"
+                toggleLabel="SMTP password"
+              />
             </div>
           </div>
 

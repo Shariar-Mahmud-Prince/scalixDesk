@@ -57,6 +57,8 @@ const dueDate = z
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(191),
   password: z.string().min(1).max(128),
+  clientPlatform: z.string().trim().max(32).optional(),
+  deviceName: z.string().trim().max(120).optional(),
 });
 
 export const changePasswordSchema = z.object({

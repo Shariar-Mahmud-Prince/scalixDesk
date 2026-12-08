@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { ClipboardPaste, ImagePlus, Loader2, Upload, X } from 'lucide-react';
 import { useUIStore } from '../../store/ui.store';
+import { IMAGE_ACCEPT, isSupportedImageFile, normalizeImageFile } from '../../lib/images';
 
-const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 const MAX_SIZE_BYTES = 5 * 1024 * 1024;
 const MAX_FILES = 5;
 
@@ -51,9 +51,10 @@ export function AttachmentDropzone({
       if (incoming.length === 0) return;
 
       const valid: File[] = [];
-      for (const file of incoming) {
-        if (!ALLOWED_TYPES.has(file.type)) {
-          pushToast('error', `"${file.name}" skipped: only JPEG, PNG, WebP, and GIF images are supported.`);
+      for (const original of incoming) {
+        const file = normalizeImageFile(original);
+        if (!file || !isSupportedImageFile(file)) {
+          pushToast('error', `"${original.name}" skipped: that image type is not supported.`);
           continue;
         }
         if (file.size > MAX_SIZE_BYTES) {
@@ -158,7 +159,7 @@ export function AttachmentDropzone({
           ref={inputRef}
           type="file"
           multiple
-          accept="image/jpeg,image/png,image/webp,image/gif"
+          accept={IMAGE_ACCEPT}
           onChange={handleInputChange}
           className="hidden"
         />
@@ -175,7 +176,7 @@ export function AttachmentDropzone({
             </div>
             <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-slate-400">
               <ClipboardPaste className="h-3 w-3" />
-              PNG, JPEG, WebP, GIF · Max 5MB each · Up to 5 images
+              JPEG, PNG, WebP, GIF, BMP, AVIF, HEIC, TIFF, ICO · Max 5MB each · Up to 5 images
             </p>
           </>
         )}

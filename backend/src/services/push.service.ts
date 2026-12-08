@@ -5,7 +5,7 @@ import { prisma } from '../lib/prisma';
 import { logger } from '../lib/logger';
 import { getRawFirebaseServiceAccountJson } from './daily-settings.service';
 
-export type PushChannelId = 'scalix_reminders' | 'scalix_tasks' | 'scalix_updates';
+export type PushChannelId = 'scalix_reminders_v3' | 'scalix_tasks_v3' | 'scalix_updates_v3';
 
 export interface PushPayload {
   type: NotificationType;
@@ -124,9 +124,10 @@ class PushService {
           notification: {
             channelId: payload.channelId,
             sound: 'default',
+            defaultSound: true,
             defaultVibrateTimings: true,
+            priority: 'max',
             visibility: 'public',
-            clickAction: 'FLUTTER_NOTIFICATION_CLICK',
           },
         },
         apns: {
@@ -180,7 +181,7 @@ class PushService {
       type: 'DAILY_REMINDER',
       title: 'ScalixDesk Test Push',
       body: 'High-priority FCM push notifications are working on this device!',
-      channelId: 'scalix_reminders',
+      channelId: 'scalix_reminders_v3',
       data: { route: '/daily-updates' },
     });
     return { sent: result.sent, failed: result.failed, deviceCount };

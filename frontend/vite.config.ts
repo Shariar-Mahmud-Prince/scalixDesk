@@ -1,9 +1,16 @@
-import { defineConfig } from 'vite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+const hasGoogleServicesJson = fs.existsSync(path.resolve(__dirname, 'android', 'app', 'google-services.json'));
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  define: {
+    __HAS_GOOGLE_SERVICES__: JSON.stringify(hasGoogleServicesJson),
+  },
   server: {
     port: 5173,
     proxy: {
@@ -20,5 +27,9 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
+  },
+  test: {
+    environment: 'jsdom',
+    setupFiles: './src/test/setup.ts',
   },
 });

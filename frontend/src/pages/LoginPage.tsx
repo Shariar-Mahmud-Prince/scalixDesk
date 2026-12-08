@@ -5,10 +5,11 @@ import { authApi } from '../api/client';
 import { useAuthStore } from '../store/auth.store';
 import { resolveIsDark, useUIStore } from '../store/ui.store';
 import { getErrorMessage } from '../lib/api';
+import { PasswordInput } from '../components/ui/PasswordInput';
 
 export function LoginPage() {
   const user = useAuthStore((s) => s.user);
-  const setSession = useAuthStore((s) => s.setSession);
+  const setSessionAndPersist = useAuthStore((s) => s.setSessionAndPersist);
   const { theme, toggleTheme } = useUIStore();
   const navigate = useNavigate();
   const location = useLocation();
@@ -29,7 +30,7 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const data = await authApi.login(email.trim(), password);
-      setSession(data);
+      await setSessionAndPersist(data);
       navigate(from, { replace: true });
     } catch (err) {
       setError(getErrorMessage(err, 'Invalid credentials'));
@@ -63,7 +64,7 @@ export function LoginPage() {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="glass-panel space-y-4 p-6">
+        <form method="post" action="/login" autoComplete="on" onSubmit={handleSubmit} className="glass-panel space-y-4 p-6">
           {error && (
             <div className="rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs font-medium text-rose-700 dark:text-rose-200">
               {error}
@@ -78,12 +79,18 @@ export function LoginPage() {
               <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 id="email"
+                name="username"
                 type="email"
                 required
                 autoFocus
-                autoComplete="email"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                inputMode="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                onInput={(e) => setEmail(e.currentTarget.value)}
                 placeholder="you@company.com"
                 className="glass-input w-full py-2.5 pr-3 pl-9 text-sm"
               />
@@ -94,19 +101,19 @@ export function LoginPage() {
             <label htmlFor="password" className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200">
               Password
             </label>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                id="password"
-                type="password"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="glass-input w-full py-2.5 pr-3 pl-9 text-sm"
-              />
-            </div>
+            <PasswordInput
+              id="password"
+              name="password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onInput={(e) => setPassword(e.currentTarget.value)}
+              placeholder="••••••••"
+              leftIcon={<Lock className="h-4 w-4" />}
+              className="glass-input"
+              toggleLabel="password"
+            />
           </div>
 
           <button

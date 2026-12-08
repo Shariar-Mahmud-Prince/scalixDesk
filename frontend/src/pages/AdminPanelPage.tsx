@@ -25,6 +25,7 @@ import { useUIStore } from '../store/ui.store';
 import { getErrorMessage } from '../lib/api';
 import { Avatar } from '../components/ui/Avatar';
 import { Modal } from '../components/ui/Modal';
+import { PasswordInput } from '../components/ui/PasswordInput';
 import { AppDropdown, AssigneePopup } from '../components/ui/Popups';
 import { PRIORITY_META, STATUS_META, TASK_STATUSES } from '../lib/format';
 import type { Role, TaskPriority, TaskStatus, UserDTO } from '../types';
@@ -388,14 +389,14 @@ function UsersTab() {
               <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Password {editingUser ? '(Optional reset)' : '*'}
               </label>
-              <input
-                type="password"
+              <PasswordInput
                 required={!editingUser}
                 minLength={8}
+                autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Min 8 chars, letters + numbers"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                toggleLabel="user password"
               />
             </div>
             <div>

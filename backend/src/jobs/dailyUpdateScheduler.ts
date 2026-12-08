@@ -4,7 +4,7 @@ import { prisma } from '../lib/prisma';
 import { redis } from '../lib/redis';
 import { logger } from '../lib/logger';
 import { getDailyUpdateSettings } from '../services/daily-settings.service';
-import { getWorkspaceNow } from '../utils/timezone';
+import { getWorkspaceNow, matchesDailyReminderWindow } from '../utils/timezone';
 import { pushService } from '../services/push.service';
 import { emailService } from '../services/email.service';
 
@@ -41,10 +41,13 @@ export async function runMissingDailyUpdateCheck(): Promise<{ triggered: boolean
   if (!settings.dailyReminderEnabled) return { triggered: false, notifiedCount: 0 };
 
   const now = getWorkspaceNow(settings.dailyReminderTimezone);
-  if (!settings.dailyReminderDays.includes(now.dayOfWeek)) {
-    return { triggered: false, notifiedCount: 0 };
-  }
-  if (now.hhmm !== settings.dailyReminderTime) {
+  if (
+    !matchesDailyReminderWindow(now, {
+      dailyReminderEnabled: settings.dailyReminderEnabled,
+      dailyReminderDays: settings.dailyReminderDays,
+      dailyReminderTime: settings.dailyReminderTime,
+    })
+  ) {
     return { triggered: false, notifiedCount: 0 };
   }
 
@@ -72,7 +75,7 @@ export async function runMissingDailyUpdateCheck(): Promise<{ triggered: boolean
         type: NotificationType.DAILY_REMINDER,
         title: settings.dailyReminderTitle,
         body: settings.dailyReminderBody,
-        channelId: 'scalix_reminders',
+        channelId: 'scalix_reminders_v3',
         data: { route: '/daily-updates', workDate: now.workDate },
       })
       .catch((err) => logger.warn('Daily reminder push failed', { userId: user.id, message: (err as Error).message }));

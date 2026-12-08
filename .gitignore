@@ -3,8 +3,15 @@ dist/
 build/
 coverage/
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+frontend/.env.mobile
+google-services.json
+*.pem
+*.key
+*.p12
+*.jks
+*.pfx
 *.log
 logs/
 uploads/

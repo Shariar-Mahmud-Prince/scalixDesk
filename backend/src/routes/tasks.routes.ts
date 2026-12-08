@@ -61,7 +61,7 @@ function pushTaskAssigned(task: { id: number; title: string; assignedToId: numbe
         type: NotificationType.TASK_ASSIGNED,
         title: 'New Task Assigned',
         body: `${actor.name} assigned "${task.title}" to you.`,
-        channelId: 'scalix_tasks',
+        channelId: 'scalix_tasks_v3',
         data: { route: taskRoute(task), taskId: String(task.id) },
       });
     })
@@ -83,7 +83,7 @@ function pushTaskStatusChanged(
         type: NotificationType.STATUS_CHANGED,
         title: `Task Moved to ${STATUS_LABELS[task.status]}`,
         body: `${actor.name} updated "${task.title}" to ${STATUS_LABELS[task.status]}.`,
-        channelId: 'scalix_tasks',
+        channelId: 'scalix_tasks_v3',
         data: { route: taskRoute(task), taskId: String(task.id) },
       });
     })
@@ -107,7 +107,7 @@ function pushTaskComment(
         type: NotificationType.COMMENT,
         title: `New Comment on "${task.title}"`,
         body: `${author.name}: ${preview}`,
-        channelId: 'scalix_tasks',
+        channelId: 'scalix_tasks_v3',
         data: { route: taskRoute(task), taskId: String(task.id) },
       });
     })

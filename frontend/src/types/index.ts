@@ -321,3 +321,34 @@ export interface SystemHealthResponse {
     comments: number;
   };
 }
+
+export type SecretCategory =
+  | 'SERVER'
+  | 'HOSTING'
+  | 'DOMAIN'
+  | 'DATABASE'
+  | 'API_KEY'
+  | 'SOCIAL'
+  | 'CLIENT'
+  | 'OTHER';
+
+export interface SecretItemDTO {
+  id: number;
+  title: string;
+  category: SecretCategory;
+  url: string | null;
+  username: string | null;
+  hasNotes: boolean;
+  createdById: number;
+  updatedById: number;
+  createdBy: UserSummary;
+  updatedBy: UserSummary;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SecretRevealResponse {
+  id: number;
+  secret: string;
+  notes: string | null;
+}

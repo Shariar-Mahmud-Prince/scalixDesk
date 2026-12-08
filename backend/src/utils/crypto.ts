@@ -5,6 +5,9 @@ const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
 
 function resolveKey(rawKey: string = env.encryptionKey): Buffer {
+  if (!rawKey || !rawKey.trim()) {
+    throw new Error('Encryption key is not configured');
+  }
   if (/^[0-9a-fA-F]{64}$/.test(rawKey)) {
     return Buffer.from(rawKey, 'hex');
   }
