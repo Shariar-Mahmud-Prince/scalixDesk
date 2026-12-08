@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareTasksDoneFirst, formatActivity, formatHoursLeft, getInitials, isOverdue, PRIORITY_META, STATUS_META, TASK_STATUSES } from '../lib/format';
+import { compareTasksDoneFirst, formatActivity, formatHoursLeft, getInitials, isOverdue, partitionDoneTasks, PRIORITY_META, STATUS_META, TASK_STATUSES } from '../lib/format';
 import type { ActivityDTO } from '../types';
 
 describe('format helpers', () => {
@@ -37,6 +37,9 @@ describe('format helpers', () => {
       { id: 4, status: 'DONE' as const, position: 2 },
     ].sort(compareTasksDoneFirst);
     expect(ordered.map((task) => task.id)).toEqual([4, 1, 2, 3]);
+    const split = partitionDoneTasks(ordered);
+    expect(split.done.map((task) => task.id)).toEqual([4, 1]);
+    expect(split.open.map((task) => task.id)).toEqual([2, 3]);
   });
 
   it('defines all four task statuses and ordered priorities', () => {

@@ -111,6 +111,7 @@ export function TaskDetailDrawer() {
     onSuccess: (updated) => {
       invalidateTaskRelated([updated.assignedToId], [updated.projectId]);
       pushToast('success', `Status updated to ${STATUS_META[updated.status].label}`);
+      if (updated.status === 'DONE') closeTaskDrawer();
     },
     onError: (err) => pushToast('error', getErrorMessage(err, 'Failed to update status')),
   });

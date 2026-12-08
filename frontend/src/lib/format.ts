@@ -78,6 +78,16 @@ export const PROJECT_STATUS_META: Record<ProjectStatus, { label: string; badge: 
   },
 };
 
+export function partitionDoneTasks<T extends { status: TaskStatus }>(tasks: T[]): { done: T[]; open: T[] } {
+  const done: T[] = [];
+  const open: T[] = [];
+  for (const task of tasks) {
+    if (task.status === 'DONE') done.push(task);
+    else open.push(task);
+  }
+  return { done, open };
+}
+
 /** Done tasks stay at the top; everything else keeps its board order. */
 export function compareTasksDoneFirst<T extends { status: TaskStatus; position: number; id: number }>(a: T, b: T): number {
   const aDone = a.status === 'DONE' ? 0 : 1;

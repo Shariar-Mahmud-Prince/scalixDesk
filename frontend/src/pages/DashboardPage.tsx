@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock,
   FolderKanban,
   FolderPlus,
@@ -14,13 +17,14 @@ import {
 import { dashboardApi } from '../api/client';
 import { useAuthStore } from '../store/auth.store';
 import { useUIStore } from '../store/ui.store';
-import { compareTasksDoneFirst, formatActivity, formatDueDate, formatRelativeTime, isOverdue } from '../lib/format';
+import { compareTasksDoneFirst, formatActivity, formatDueDate, formatRelativeTime, isOverdue, partitionDoneTasks } from '../lib/format';
 import { DueCountdown } from '../components/tasks/DueCountdown';
 import { Avatar } from '../components/ui/Avatar';
 import { PriorityBadge, ProjectStatusBadge, StatusBadge } from '../components/ui/Badge';
 
 export function DashboardPage() {
   const user = useAuthStore((s) => s.user);
+  const [delegatedDoneOpen, setDelegatedDoneOpen] = useState(false);
   const { openAssignModal, setNewProjectModalOpen, openTaskDrawer } = useUIStore();
 
   const { data, isLoading } = useQuery({
@@ -42,6 +46,9 @@ export function DashboardPage() {
   }
 
   const { stats, myUpcomingTasks, delegatedTasks, activeProjects, recentActivity } = data;
+  const sortedDelegated = [...delegatedTasks].sort(compareTasksDoneFirst);
+  const { done: delegatedDone, open: delegatedOpen } = partitionDoneTasks(sortedDelegated);
+  const visibleDelegated = delegatedDoneOpen ? sortedDelegated : delegatedOpen;
 
   return (
     <div className="space-y-6">
@@ -235,7 +242,20 @@ export function DashboardPage() {
                   You haven&apos;t assigned tasks to other team members yet.
                 </p>
               ) : (
-                [...delegatedTasks].sort(compareTasksDoneFirst).map((task) => (
+                <>
+                {delegatedDone.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setDelegatedDoneOpen((open) => !open)}
+                    className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-semibold text-slate-500 dark:text-slate-400"
+                    aria-expanded={delegatedDoneOpen}
+                  >
+                    {delegatedDoneOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                    <span className="line-through decoration-slate-400">Done</span>
+                    <span className="rounded-full bg-slate-500/10 px-1.5 py-0.5 text-[10px]">{delegatedDone.length}</span>
+                  </button>
+                )}
+                {visibleDelegated.map((task) => (
                   <button
                     key={task.id}
                     type="button"
@@ -270,7 +290,8 @@ export function DashboardPage() {
                       <StatusBadge status={task.status} />
                     </div>
                   </button>
-                ))
+                ))}
+                </>
               )}
             </div>
           </section>

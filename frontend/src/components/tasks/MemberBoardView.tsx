@@ -12,9 +12,9 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import { Calendar, FolderLock, GripVertical, Image as ImageIcon, Lock, MessageSquare, Plus } from 'lucide-react';
+import { Calendar, ChevronDown, ChevronRight, FolderLock, GripVertical, Image as ImageIcon, Lock, MessageSquare, Plus } from 'lucide-react';
 import type { TaskStatus, TaskView, UserSummary } from '../../types';
-import { compareTasksDoneFirst, formatDueDate, isOverdue } from '../../lib/format';
+import { compareTasksDoneFirst, formatDueDate, isOverdue, partitionDoneTasks } from '../../lib/format';
 import { DueCountdown } from './DueCountdown';
 import { resolveMediaUrl } from '../../lib/api';
 import { InlineStatusSelect, PriorityBadge } from '../ui/Badge';
@@ -266,6 +266,8 @@ function MemberColumn({
   enableReassignDrag: boolean;
   singleColumnMode: boolean;
 }) {
+  const [doneExpanded, setDoneExpanded] = useState(false);
+  const { done: doneTasks, open: openTasks } = partitionDoneTasks(tasks);
   const { setNodeRef, isOver } = useDroppable({
     id: `member-${member.id}`,
     data: { memberId: member.id },
@@ -340,16 +342,46 @@ function MemberColumn({
             )}
           </div>
         ) : (
-          tasks.map((task) => (
-            <DraggableMemberTaskCard
-              key={task.id}
-              task={task}
-              compact={compact}
-              onSelect={onSelectTask}
-              onStatusChange={onStatusChange}
-              enableReassignDrag={enableReassignDrag}
-            />
-          ))
+          <>
+            {doneTasks.length > 0 && (
+              <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white/40 dark:border-white/10 dark:bg-white/[0.03]">
+                <button
+                  type="button"
+                  onClick={() => setDoneExpanded((open) => !open)}
+                  className="flex w-full items-center gap-2 px-2.5 py-2 text-left text-xs font-semibold text-slate-500 dark:text-slate-400"
+                  aria-expanded={doneExpanded}
+                >
+                  {doneExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                  <span className="line-through decoration-slate-400">Done</span>
+                  <span className="rounded-full bg-slate-500/10 px-1.5 py-0.5 text-[10px]">{doneTasks.length}</span>
+                </button>
+                {doneExpanded && (
+                  <div className="flex flex-col gap-2.5 px-2.5 pb-2.5">
+                    {doneTasks.map((task) => (
+                      <DraggableMemberTaskCard
+                        key={task.id}
+                        task={task}
+                        compact={compact}
+                        onSelect={onSelectTask}
+                        onStatusChange={onStatusChange}
+                        enableReassignDrag={enableReassignDrag}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {openTasks.map((task) => (
+              <DraggableMemberTaskCard
+                key={task.id}
+                task={task}
+                compact={compact}
+                onSelect={onSelectTask}
+                onStatusChange={onStatusChange}
+                enableReassignDrag={enableReassignDrag}
+              />
+            ))}
+          </>
         )}
       </div>
 

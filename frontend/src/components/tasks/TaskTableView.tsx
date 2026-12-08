@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Eye, FolderLock, Image as ImageIcon, Lock, Plus, Trash2 } from 'lucide-react';
 import type { TaskStatus, TaskView, UserSummary } from '../../types';
-import { compareTasksDoneFirst, formatDueDate, isOverdue } from '../../lib/format';
+import { compareTasksDoneFirst, formatDueDate, isOverdue, partitionDoneTasks } from '../../lib/format';
 import { DueCountdown } from './DueCountdown';
 import { InlineStatusSelect, PriorityBadge } from '../ui/Badge';
 import { Avatar } from '../ui/Avatar';
@@ -32,6 +32,7 @@ export function TaskTableView({
   canAddTasks = true,
 }: TaskTableViewProps) {
   const [collapsedIds, setCollapsedIds] = useState<Record<number, boolean>>({});
+  const [doneExpandedIds, setDoneExpandedIds] = useState<Record<number, boolean>>({});
   const compact = useAuthStore((s) => s.user?.preferences?.compactMode ?? false);
   const cellPad = compact ? 'px-3.5 py-2' : 'px-4 py-3';
 
@@ -61,6 +62,8 @@ export function TaskTableView({
     <div className="space-y-4">
       {members.map((member) => {
         const memberTasks = [...(tasksByMember.get(member.id) ?? [])].sort(compareTasksDoneFirst);
+        const { done: doneTasks, open: openTasks } = partitionDoneTasks(memberTasks);
+        const doneExpanded = Boolean(doneExpandedIds[member.id]);
         const collapsed = Boolean(collapsedIds[member.id]);
         const doneCount = memberTasks.filter((t) => t.status === 'DONE').length;
 
@@ -126,7 +129,24 @@ export function TaskTableView({
                         </td>
                       </tr>
                     ) : (
-                      memberTasks.map((task) => {
+                      <>
+                      {doneTasks.length > 0 && (
+                        <tr className="bg-slate-500/[0.04] dark:bg-white/[0.03]">
+                          <td colSpan={7} className="p-0">
+                            <button
+                              type="button"
+                              onClick={() => setDoneExpandedIds((prev) => ({ ...prev, [member.id]: !prev[member.id] }))}
+                              className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-semibold text-slate-500 dark:text-slate-400"
+                              aria-expanded={doneExpanded}
+                            >
+                              {doneExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                              <span className="line-through decoration-slate-400">Done</span>
+                              <span className="rounded-full bg-slate-500/10 px-1.5 py-0.5 text-[10px]">{doneTasks.length}</span>
+                            </button>
+                          </td>
+                        </tr>
+                      )}
+                      {[...(doneExpanded ? [...doneTasks, ...openTasks] : openTasks)].map((task) => {
                         const overdue = isOverdue(task.dueDate, task.status);
                         return (
                           <tr
@@ -254,7 +274,8 @@ export function TaskTableView({
                             </td>
                           </tr>
                         );
-                      })
+                      })}
+                      </>
                     )}
 
                     {/* Quick "+ Assign task to [Member Name]" action row */}
