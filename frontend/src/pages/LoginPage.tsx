@@ -5,6 +5,15 @@ import { authApi } from '../api/client';
 import { useAuthStore } from '../store/auth.store';
 import { resolveIsDark, useUIStore } from '../store/ui.store';
 import { getErrorMessage } from '../lib/api';
+
+function offerToSavePassword(): void {
+  const bridge = (window as Window & { ScalixAutofill?: { commit?: () => void } }).ScalixAutofill;
+  try {
+    bridge?.commit?.();
+  } catch {
+    // The save prompt is optional if the WebView bridge is unavailable.
+  }
+}
 import { PasswordInput } from '../components/ui/PasswordInput';
 
 export function LoginPage() {
@@ -30,11 +39,12 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const data = await authApi.login(email.trim(), password);
-      await setSessionAndPersist(data);
-      navigate(from, { replace: true });
+      offerToSavePassword();
+      window.setTimeout(() => {
+        void setSessionAndPersist(data).then(() => navigate(from, { replace: true }));
+      }, 400);
     } catch (err) {
       setError(getErrorMessage(err, 'Invalid credentials'));
-    } finally {
       setSubmitting(false);
     }
   };
@@ -72,15 +82,15 @@ export function LoginPage() {
           )}
 
           <div>
-            <label htmlFor="email" className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+            <label htmlFor="username" className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200">
               Work Email
             </label>
             <div className="relative">
               <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
-                id="email"
+                id="username"
                 name="username"
-                type="email"
+                type="text"
                 required
                 autoFocus
                 autoComplete="username"

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calendar, Folder, FolderLock, Image as ImageIcon, Lock, Pencil, Send, ShieldAlert, Trash2, X } from 'lucide-react';
 import { projectsApi, tasksApi, usersApi } from '../../api/client';
 import { useUIStore } from '../../store/ui.store';
-import { getErrorMessage } from '../../lib/api';
+import { getErrorMessage, resolveMediaUrl } from '../../lib/api';
 import { formatDueDate, formatRelativeTime, isOverdue, PRIORITY_META, STATUS_META, TASK_STATUSES } from '../../lib/format';
 import { Avatar } from '../ui/Avatar';
 import { InlineStatusSelect, PriorityBadge } from '../ui/Badge';
@@ -506,7 +506,7 @@ export function TaskDetailDrawer() {
                           className="block w-full text-left focus:outline-none"
                         >
                           <img
-                            src={att.fileUrl}
+                            src={resolveMediaUrl(att.fileUrl) ?? ''}
                             alt={att.fileName}
                             className="h-28 w-full object-cover transition duration-200 group-hover:scale-[1.03]"
                           />

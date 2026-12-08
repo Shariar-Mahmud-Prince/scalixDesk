@@ -5,6 +5,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
+import android.view.autofill.AutofillManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
 import org.json.JSONObject;
 
@@ -21,6 +25,7 @@ public class MainActivity extends BridgeActivity {
     };
 
     private SharedPreferences storagePrefs;
+    private WebView autofillWebView;
     private final SharedPreferences.OnSharedPreferenceChangeListener authListener =
         (prefs, key) -> {
             if ("scalixdesk_access_token".equals(key) || "scalixdesk_auth_user".equals(key)) {
@@ -55,8 +60,15 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onStart() {
+        super.onStart();
+        enablePasswordAutofill();
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
+        enablePasswordAutofill();
         if (NotificationKeepAliveService.hasActiveSession(this)) {
             NotificationKeepAliveService.startIfLoggedIn(this);
         }
@@ -105,6 +117,29 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Exception ignored) {
             // ignore malformed intent extras
+        }
+    }
+
+    private void enablePasswordAutofill() {
+        if (getBridge() == null || getBridge().getWebView() == null) return;
+        WebView webView = getBridge().getWebView();
+        webView.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && webView != autofillWebView) {
+            webView.addJavascriptInterface(new PasswordSaveBridge(), "ScalixAutofill");
+            autofillWebView = webView;
+        }
+    }
+
+    private final class PasswordSaveBridge {
+        @JavascriptInterface
+        public void commit() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+                AutofillManager manager = getSystemService(AutofillManager.class);
+                if (manager != null) {
+                    manager.commit();
+                }
+            });
         }
     }
 

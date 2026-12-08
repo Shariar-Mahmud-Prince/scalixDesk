@@ -26,6 +26,31 @@ export interface VaultTokenPayload {
 }
 
 const VAULT_TOKEN_EXPIRES_IN = '15m';
+/** Users stay signed in through a workday even if a refresh is delayed. */
+const MIN_ACCESS_TTL_SECONDS = 12 * 60 * 60;
+/** Mobile sessions survive app restarts for at least this long. */
+const MIN_REFRESH_TTL_DAYS = 30;
+
+function parseDurationSeconds(value: string): number | null {
+  const match = /^(\d+)(s|m|h|d)$/i.exec(value.trim());
+  if (!match) return null;
+  const amount = Number(match[1]);
+  const unit = match[2].toLowerCase();
+  const factor = unit === 's' ? 1 : unit === 'm' ? 60 : unit === 'h' ? 3600 : 86400;
+  return amount * factor;
+}
+
+/** Raises a short configured access lifetime (for example 15m) to 12 hours. */
+export function accessTokenExpiresIn(): jwt.SignOptions['expiresIn'] {
+  const seconds = parseDurationSeconds(env.JWT_ACCESS_EXPIRES_IN);
+  if (seconds == null || seconds < MIN_ACCESS_TTL_SECONDS) return '12h';
+  return env.JWT_ACCESS_EXPIRES_IN as jwt.SignOptions['expiresIn'];
+}
+
+export function refreshTokenTtlMs(): number {
+  const days = Math.max(env.REFRESH_TOKEN_TTL_DAYS, MIN_REFRESH_TTL_DAYS);
+  return days * 24 * 60 * 60 * 1000;
+}
 
 export function signVaultToken(userId: number): { vaultToken: string; expiresAt: string } {
   const vaultToken = jwt.sign({ userId, purpose: 'vault' }, env.JWT_ACCESS_SECRET, {
@@ -59,7 +84,7 @@ export function verifyVaultToken(token: string): VaultTokenPayload {
 export function signAccessToken(user: Pick<AuthUser, 'id' | 'role'>): string {
   return jwt.sign({ role: user.role }, env.JWT_ACCESS_SECRET, {
     subject: String(user.id),
-    expiresIn: env.JWT_ACCESS_EXPIRES_IN as jwt.SignOptions['expiresIn'],
+    expiresIn: accessTokenExpiresIn(),
     issuer: JWT_ISSUER,
     audience: JWT_AUDIENCE,
     algorithm: 'HS256',
@@ -86,7 +111,7 @@ export function refreshCookieOptions(): CookieOptions {
     secure: env.COOKIE_SECURE,
     sameSite: 'strict',
     path: '/api/auth',
-    maxAge: env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
+    maxAge: refreshTokenTtlMs(),
   };
 }
 
@@ -108,7 +133,7 @@ export async function issueRefreshToken(userId: number, meta: ClientMeta, family
       userId,
       tokenHash: hashRefreshToken(rawToken),
       familyId,
-      expiresAt: new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000),
+      expiresAt: new Date(Date.now() + refreshTokenTtlMs()),
       deviceName: meta.deviceName?.slice(0, 120),
       userAgent: meta.userAgent?.slice(0, 255),
       ipAddress: meta.ipAddress?.slice(0, 64),
@@ -142,7 +167,10 @@ export async function rotateRefreshToken(rawToken: string, meta: ClientMeta): Pr
   if (record.revokedAt) {
     const withinGrace = record.replacedAt && Date.now() - record.replacedAt.getTime() < ROTATION_GRACE_MS;
     if (withinGrace) {
-      return { user: authUser, accessToken: signAccessToken(authUser), refreshToken: null };
+      // The previous rotation already succeeded. Issue a replacement so the client
+      // that lost the race is not left holding the revoked token.
+      const refreshToken = await issueRefreshToken(record.userId, meta, record.familyId);
+      return { user: authUser, accessToken: signAccessToken(authUser), refreshToken };
     }
     await prisma.refreshToken.updateMany({ where: { familyId: record.familyId, revokedAt: null }, data: { revokedAt: new Date() } });
     logger.warn('Refresh token reuse detected - token family revoked', { userId: record.userId });

@@ -15,6 +15,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { Calendar, FolderLock, GripVertical, Image as ImageIcon, Lock, MessageSquare, Plus } from 'lucide-react';
 import type { TaskStatus, TaskView, UserSummary } from '../../types';
 import { formatDueDate, isOverdue } from '../../lib/format';
+import { resolveMediaUrl } from '../../lib/api';
 import { InlineStatusSelect, PriorityBadge } from '../ui/Badge';
 import { Avatar } from '../ui/Avatar';
 import { useAuthStore } from '../../store/auth.store';
@@ -119,7 +120,7 @@ function MemberTaskCardBody({
           {task.attachments.slice(0, 3).map((att) => (
             <img
               key={att.id}
-              src={att.fileUrl}
+              src={resolveMediaUrl(att.fileUrl) ?? ''}
               alt={att.fileName}
               className="h-11 w-14 rounded-md border border-slate-200/80 object-cover dark:border-slate-700"
             />

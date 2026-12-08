@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Download, Trash2, X } from 'lucide-react';
 import type { TaskAttachmentDTO } from '../../types';
+import { resolveMediaUrl } from '../../lib/api';
 import { formatRelativeTime } from '../../lib/format';
 import { Avatar } from './Avatar';
 
@@ -80,7 +81,7 @@ export function ImageLightbox({
 
         <div className="flex shrink-0 items-center gap-2">
           <a
-            href={current.fileUrl}
+            href={resolveMediaUrl(current.fileUrl) ?? current.fileUrl}
             download={current.fileName}
             className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
           >
@@ -127,7 +128,7 @@ export function ImageLightbox({
         )}
 
         <img
-          src={current.fileUrl}
+          src={resolveMediaUrl(current.fileUrl) ?? ''}
           alt={current.fileName}
           className="max-h-[82vh] max-w-[90vw] rounded-xl object-contain shadow-2xl"
         />
@@ -156,7 +157,7 @@ export function ImageLightbox({
                 idx === activeIndex ? 'border-indigo-400 opacity-100 scale-105' : 'border-transparent opacity-55 hover:opacity-90'
               }`}
             >
-              <img src={att.fileUrl} alt={att.fileName} className="h-full w-full object-cover" />
+              <img src={resolveMediaUrl(att.fileUrl) ?? ''} alt={att.fileName} className="h-full w-full object-cover" />
             </button>
           ))}
         </div>

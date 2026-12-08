@@ -33,7 +33,7 @@ import {
 import { adminApi, authApi, profileApi, workspaceApi } from '../api/client';
 import { useAuthStore } from '../store/auth.store';
 import { useUIStore } from '../store/ui.store';
-import { getErrorMessage } from '../lib/api';
+import { getErrorMessage, resolveMediaUrl } from '../lib/api';
 import { IMAGE_ACCEPT, normalizeImageFile } from '../lib/images';
 import { Avatar } from '../components/ui/Avatar';
 import { PasswordInput } from '../components/ui/PasswordInput';
@@ -1007,7 +1007,7 @@ function WorkspaceTab() {
         <div className="flex flex-wrap items-center gap-4">
           {activeWorkspace.logoUrl ? (
             <img
-              src={activeWorkspace.logoUrl}
+              src={resolveMediaUrl(activeWorkspace.logoUrl) ?? ''}
               alt={activeWorkspace.workspaceName}
               className="h-14 w-14 rounded-xl border border-slate-200 bg-white object-contain p-1.5 shadow-2xs dark:border-slate-700 dark:bg-slate-950"
             />

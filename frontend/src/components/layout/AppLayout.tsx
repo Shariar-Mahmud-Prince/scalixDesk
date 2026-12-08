@@ -34,6 +34,7 @@ import {
 } from '../../api/client';
 import { useAuthStore } from '../../store/auth.store';
 import { resolveIsDark, useUIStore } from '../../store/ui.store';
+import { resolveMediaUrl } from '../../lib/api';
 import { triggerHaptic } from '../../lib/mobile';
 import { cleanupNativePushOnLogout, syncNotificationsToNativeDrawer } from '../../mobile/pushNotifications';
 import { Avatar } from '../ui/Avatar';
@@ -224,7 +225,7 @@ export function AppLayout() {
         <div className="flex min-w-0 items-center gap-2.5">
           {activeWorkspace.logoUrl ? (
             <img
-              src={activeWorkspace.logoUrl}
+              src={resolveMediaUrl(activeWorkspace.logoUrl) ?? ''}
               alt={activeWorkspace.workspaceName}
               className="h-8 w-8 shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-0.5 dark:border-slate-700 dark:bg-slate-950"
             />
@@ -477,7 +478,7 @@ export function AppLayout() {
             <div className="flex min-w-0 items-center gap-2 lg:hidden">
               {activeWorkspace.logoUrl ? (
                 <img
-                  src={activeWorkspace.logoUrl}
+                  src={resolveMediaUrl(activeWorkspace.logoUrl) ?? ''}
                   alt={activeWorkspace.workspaceName}
                   className="h-7 w-7 shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-0.5 dark:border-slate-700"
                 />

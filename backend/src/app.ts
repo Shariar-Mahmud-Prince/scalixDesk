@@ -90,7 +90,7 @@ export function createApp() {
   app.use('/uploads', (req, res, next) => {
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'none'; sandbox");
+    res.setHeader('Content-Security-Policy', "default-src 'none'");
     res.setHeader('Cache-Control', 'public, max-age=604800');
     if (req.path.toLowerCase().endsWith('.svg')) {
       res.status(404).end();

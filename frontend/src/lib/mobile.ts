@@ -5,6 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
+import { refreshSession } from './api';
 import { useAuthStore } from '../store/auth.store';
 import { resolveIsDark, useUIStore } from '../store/ui.store';
 import {
@@ -113,10 +114,12 @@ export function useMobileBridge(): void {
     if (!Capacitor.isNativePlatform() || !user || !accessToken) return;
 
     const refreshLiveData = () => {
-      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
-      void queryClient.invalidateQueries({ queryKey: ['daily-updates-status'] });
-      void queryClient.invalidateQueries({ queryKey: ['daily-updates-admin-inbox'] });
-      void queryClient.invalidateQueries({ queryKey: ['daily-updates-my'] });
+      void refreshSession().finally(() => {
+        void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+        void queryClient.invalidateQueries({ queryKey: ['daily-updates-status'] });
+        void queryClient.invalidateQueries({ queryKey: ['daily-updates-admin-inbox'] });
+        void queryClient.invalidateQueries({ queryKey: ['daily-updates-my'] });
+      });
     };
 
     const appStateListener = CapApp.addListener('appStateChange', ({ isActive }) => {
