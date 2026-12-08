@@ -78,6 +78,14 @@ export const PROJECT_STATUS_META: Record<ProjectStatus, { label: string; badge: 
   },
 };
 
+/** Done tasks stay at the top; everything else keeps its board order. */
+export function compareTasksDoneFirst<T extends { status: TaskStatus; position: number; id: number }>(a: T, b: T): number {
+  const aDone = a.status === 'DONE' ? 0 : 1;
+  const bDone = b.status === 'DONE' ? 0 : 1;
+  if (aDone !== bDone) return aDone - bDone;
+  return a.position - b.position || a.id - b.id;
+}
+
 export function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return '?';

@@ -14,7 +14,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { Calendar, FolderLock, GripVertical, Image as ImageIcon, Lock, MessageSquare, Plus } from 'lucide-react';
 import type { TaskStatus, TaskView, UserSummary } from '../../types';
-import { formatDueDate, isOverdue } from '../../lib/format';
+import { compareTasksDoneFirst, formatDueDate, isOverdue } from '../../lib/format';
 import { DueCountdown } from './DueCountdown';
 import { resolveMediaUrl } from '../../lib/api';
 import { InlineStatusSelect, PriorityBadge } from '../ui/Badge';
@@ -112,7 +112,13 @@ function MemberTaskCardBody({
       </div>
 
       {/* Title */}
-      <h4 className="mt-2 line-clamp-2 text-sm leading-5 font-semibold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-300">
+      <h4
+        className={`mt-2 line-clamp-2 text-sm leading-5 font-semibold ${
+          task.status === 'DONE'
+            ? 'text-slate-500 line-through decoration-2 decoration-slate-500 dark:text-slate-400'
+            : 'text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-300'
+        }`}
+      >
         {task.title}
       </h4>
 
@@ -394,7 +400,7 @@ export function MemberBoardView({
       if (list) list.push(task);
     }
     for (const list of map.values()) {
-      list.sort((a, b) => a.position - b.position || a.id - b.id);
+      list.sort(compareTasksDoneFirst);
     }
     return map;
   }, [members, tasks]);

@@ -373,7 +373,15 @@ export function TaskDetailDrawer() {
           ) : (
             <div className="space-y-6">
               <div>
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white">{task.title}</h2>
+                <h2
+                  className={`text-lg font-bold ${
+                    task.status === 'DONE'
+                      ? 'text-slate-500 line-through decoration-2 decoration-slate-500 dark:text-slate-400'
+                      : 'text-slate-900 dark:text-white'
+                  }`}
+                >
+                  {task.title}
+                </h2>
                 <div className="mt-2.5 flex flex-wrap items-center gap-2">
                   <InlineStatusSelect
                     status={task.status}

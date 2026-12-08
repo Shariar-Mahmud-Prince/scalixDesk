@@ -14,7 +14,7 @@ import {
 import { dashboardApi } from '../api/client';
 import { useAuthStore } from '../store/auth.store';
 import { useUIStore } from '../store/ui.store';
-import { formatActivity, formatDueDate, formatRelativeTime, isOverdue } from '../lib/format';
+import { compareTasksDoneFirst, formatActivity, formatDueDate, formatRelativeTime, isOverdue } from '../lib/format';
 import { DueCountdown } from '../components/tasks/DueCountdown';
 import { Avatar } from '../components/ui/Avatar';
 import { PriorityBadge, ProjectStatusBadge, StatusBadge } from '../components/ui/Badge';
@@ -176,7 +176,15 @@ export function DashboardPage() {
                       className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-white/50 dark:hover:bg-white/[0.05]"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">{task.title}</p>
+                        <p
+                          className={`truncate text-xs font-semibold ${
+                            task.status === 'DONE'
+                              ? 'text-slate-500 line-through decoration-2 decoration-slate-500 dark:text-slate-400'
+                              : 'text-slate-900 dark:text-white'
+                          }`}
+                        >
+                          {task.title}
+                        </p>
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                           {task.createdBy && <span>By {task.createdBy.name}</span>}
                           {task.project && (
@@ -227,7 +235,7 @@ export function DashboardPage() {
                   You haven&apos;t assigned tasks to other team members yet.
                 </p>
               ) : (
-                delegatedTasks.map((task) => (
+                [...delegatedTasks].sort(compareTasksDoneFirst).map((task) => (
                   <button
                     key={task.id}
                     type="button"
@@ -242,7 +250,15 @@ export function DashboardPage() {
                         size="sm"
                       />
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">{task.title}</p>
+                        <p
+                          className={`truncate text-xs font-semibold ${
+                            task.status === 'DONE'
+                              ? 'text-slate-500 line-through decoration-2 decoration-slate-500 dark:text-slate-400'
+                              : 'text-slate-900 dark:text-white'
+                          }`}
+                        >
+                          {task.title}
+                        </p>
                         <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
                           Assigned to {task.assignedTo.name}
                           {task.assignedTo.designation ? ` · ${task.assignedTo.designation}` : ''}

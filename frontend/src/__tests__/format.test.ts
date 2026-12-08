@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatActivity, formatHoursLeft, getInitials, isOverdue, PRIORITY_META, STATUS_META, TASK_STATUSES } from '../lib/format';
+import { compareTasksDoneFirst, formatActivity, formatHoursLeft, getInitials, isOverdue, PRIORITY_META, STATUS_META, TASK_STATUSES } from '../lib/format';
 import type { ActivityDTO } from '../types';
 
 describe('format helpers', () => {
@@ -27,6 +27,16 @@ describe('format helpers', () => {
     const twoHoursOver = Date.parse('2026-12-08T20:00:00.000Z');
     expect(formatHoursLeft('2026-12-08', 'PENDING', twoHoursOver)).toBe('2h overdue');
     expect(formatHoursLeft(null, 'PENDING', noonOnDueDate)).toBeNull();
+  });
+
+  it('places done tasks ahead of open tasks', () => {
+    const ordered = [
+      { id: 2, status: 'PENDING' as const, position: 0 },
+      { id: 1, status: 'DONE' as const, position: 5 },
+      { id: 3, status: 'IN_PROGRESS' as const, position: 1 },
+      { id: 4, status: 'DONE' as const, position: 2 },
+    ].sort(compareTasksDoneFirst);
+    expect(ordered.map((task) => task.id)).toEqual([4, 1, 2, 3]);
   });
 
   it('defines all four task statuses and ordered priorities', () => {

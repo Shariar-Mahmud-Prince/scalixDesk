@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Eye, FolderLock, Image as ImageIcon, Lock, Plus, Trash2 } from 'lucide-react';
 import type { TaskStatus, TaskView, UserSummary } from '../../types';
-import { formatDueDate, isOverdue } from '../../lib/format';
+import { compareTasksDoneFirst, formatDueDate, isOverdue } from '../../lib/format';
 import { DueCountdown } from './DueCountdown';
 import { InlineStatusSelect, PriorityBadge } from '../ui/Badge';
 import { Avatar } from '../ui/Avatar';
@@ -60,7 +60,7 @@ export function TaskTableView({
   return (
     <div className="space-y-4">
       {members.map((member) => {
-        const memberTasks = tasksByMember.get(member.id) ?? [];
+        const memberTasks = [...(tasksByMember.get(member.id) ?? [])].sort(compareTasksDoneFirst);
         const collapsed = Boolean(collapsedIds[member.id]);
         const doneCount = memberTasks.filter((t) => t.status === 'DONE').length;
 
@@ -148,7 +148,13 @@ export function TaskTableView({
                                 </span>
                               ) : (
                                 <div className="flex items-center gap-2">
-                                  <span className="truncate font-semibold">{task.title}</span>
+                                  <span
+                                    className={`truncate font-semibold ${
+                                      task.status === 'DONE' ? 'text-slate-500 line-through decoration-2 decoration-slate-500 dark:text-slate-400' : ''
+                                    }`}
+                                  >
+                                    {task.title}
+                                  </span>
                                   {task.attachments && task.attachments.length > 0 && (
                                     <span
                                       title={`${task.attachments.length} image(s) attached`}
