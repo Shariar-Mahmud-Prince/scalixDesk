@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Eye, FolderLock, Image as ImageIcon, Lock, Plus, Trash2 } from 'lucide-react';
 import type { TaskStatus, TaskView, UserSummary } from '../../types';
 import { formatDueDate, isOverdue } from '../../lib/format';
+import { DueCountdown } from './DueCountdown';
 import { InlineStatusSelect, PriorityBadge } from '../ui/Badge';
 import { Avatar } from '../ui/Avatar';
 import { useAuthStore } from '../../store/auth.store';
@@ -214,7 +215,10 @@ export function TaskTableView({
                                     : 'text-slate-600 dark:text-slate-300'
                                 }
                               >
-                                {formatDueDate(task.dueDate)}
+                                <span className="inline-flex items-center gap-1.5">
+                                  {formatDueDate(task.dueDate)}
+                                  <DueCountdown dueDate={task.dueDate} status={task.status} />
+                                </span>
                               </span>
                             </td>
 

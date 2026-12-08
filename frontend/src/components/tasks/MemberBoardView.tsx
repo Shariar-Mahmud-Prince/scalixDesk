@@ -15,6 +15,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { Calendar, FolderLock, GripVertical, Image as ImageIcon, Lock, MessageSquare, Plus } from 'lucide-react';
 import type { TaskStatus, TaskView, UserSummary } from '../../types';
 import { formatDueDate, isOverdue } from '../../lib/format';
+import { DueCountdown } from './DueCountdown';
 import { resolveMediaUrl } from '../../lib/api';
 import { InlineStatusSelect, PriorityBadge } from '../ui/Badge';
 import { Avatar } from '../ui/Avatar';
@@ -59,8 +60,9 @@ function MemberTaskCardBody({
         <div className="mt-2.5 flex items-center justify-between text-[11px]">
           <InlineStatusSelect status={task.status} canUpdate={false} onChange={() => undefined} />
           {task.dueDate && (
-            <span className={overdue ? 'font-medium text-rose-600 dark:text-rose-400' : ''}>
+            <span className={`inline-flex items-center gap-1 ${overdue ? 'font-medium text-rose-600 dark:text-rose-400' : ''}`}>
               {formatDueDate(task.dueDate)}
+              <DueCountdown dueDate={task.dueDate} status={task.status} />
             </span>
           )}
         </div>
@@ -148,6 +150,7 @@ function MemberTaskCardBody({
           >
             <Calendar className="h-3 w-3" />
             {formatDueDate(task.dueDate)}
+            <DueCountdown dueDate={task.dueDate} status={task.status} />
           </span>
         )}
       </div>

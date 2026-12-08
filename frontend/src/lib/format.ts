@@ -92,6 +92,26 @@ export function isOverdue(dueDate: string | null, status: TaskStatus): boolean {
   return dueDate < todayKey;
 }
 
+/** Deadline is the end of the due date in Asia/Dhaka (midnight at the start of the next day). */
+export function dueDateDeadlineMs(dueDate: string): number {
+  const [y, m, d] = dueDate.slice(0, 10).split('-').map(Number);
+  return Date.UTC(y, m - 1, d + 1, 0, 0, 0) - 6 * 60 * 60 * 1000;
+}
+
+/** Hours left until the due date ends. Done tasks have no countdown. */
+export function formatHoursLeft(dueDate: string | null, status: TaskStatus, now = Date.now()): string | null {
+  if (!dueDate || status === 'DONE') return null;
+  const ms = dueDateDeadlineMs(dueDate) - now;
+  if (ms >= 0) {
+    const hours = Math.floor(ms / 3_600_000);
+    if (hours >= 1) return `${hours}h left`;
+    const minutes = Math.max(1, Math.ceil(ms / 60_000));
+    return `${minutes}m left`;
+  }
+  const overdueHours = Math.max(1, Math.ceil(-ms / 3_600_000));
+  return `${overdueHours}h overdue`;
+}
+
 export function formatDueDate(dueDate: string | null): string {
   if (!dueDate) return 'No due date';
   const [y, m, d] = dueDate.split('-').map(Number);

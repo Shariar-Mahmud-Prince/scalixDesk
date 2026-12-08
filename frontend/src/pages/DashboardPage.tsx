@@ -15,6 +15,7 @@ import { dashboardApi } from '../api/client';
 import { useAuthStore } from '../store/auth.store';
 import { useUIStore } from '../store/ui.store';
 import { formatActivity, formatDueDate, formatRelativeTime, isOverdue } from '../lib/format';
+import { DueCountdown } from '../components/tasks/DueCountdown';
 import { Avatar } from '../components/ui/Avatar';
 import { PriorityBadge, ProjectStatusBadge, StatusBadge } from '../components/ui/Badge';
 
@@ -194,7 +195,10 @@ export function DashboardPage() {
                               overdue ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'
                             }`}
                           >
-                            {formatDueDate(task.dueDate)}
+                            <span className="inline-flex items-center gap-1">
+                              {formatDueDate(task.dueDate)}
+                              <DueCountdown dueDate={task.dueDate} status={task.status} />
+                            </span>
                           </span>
                         )}
                       </div>

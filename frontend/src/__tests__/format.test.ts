@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatActivity, getInitials, isOverdue, PRIORITY_META, STATUS_META, TASK_STATUSES } from '../lib/format';
+import { formatActivity, formatHoursLeft, getInitials, isOverdue, PRIORITY_META, STATUS_META, TASK_STATUSES } from '../lib/format';
 import type { ActivityDTO } from '../types';
 
 describe('format helpers', () => {
@@ -16,6 +16,17 @@ describe('format helpers', () => {
     expect(isOverdue('2020-01-01', 'DONE')).toBe(false);
     expect(isOverdue('2099-12-31', 'PENDING')).toBe(false);
     expect(isOverdue(null, 'PENDING')).toBe(false);
+  });
+
+  it('counts hours left until the end of the due date in Dhaka', () => {
+    const noonOnDueDate = Date.parse('2026-12-08T06:00:00.000Z');
+    expect(formatHoursLeft('2026-12-08', 'PENDING', noonOnDueDate)).toBe('12h left');
+    expect(formatHoursLeft('2026-12-08', 'DONE', noonOnDueDate)).toBeNull();
+    const thirtyMinutesLeft = Date.parse('2026-12-08T17:30:00.000Z');
+    expect(formatHoursLeft('2026-12-08', 'IN_PROGRESS', thirtyMinutesLeft)).toBe('30m left');
+    const twoHoursOver = Date.parse('2026-12-08T20:00:00.000Z');
+    expect(formatHoursLeft('2026-12-08', 'PENDING', twoHoursOver)).toBe('2h overdue');
+    expect(formatHoursLeft(null, 'PENDING', noonOnDueDate)).toBeNull();
   });
 
   it('defines all four task statuses and ordered priorities', () => {

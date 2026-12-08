@@ -6,6 +6,7 @@ import { projectsApi, tasksApi, usersApi } from '../../api/client';
 import { useUIStore } from '../../store/ui.store';
 import { getErrorMessage, resolveMediaUrl } from '../../lib/api';
 import { formatDueDate, formatRelativeTime, isOverdue, PRIORITY_META, STATUS_META, TASK_STATUSES } from '../../lib/format';
+import { DueCountdown } from './DueCountdown';
 import { Avatar } from '../ui/Avatar';
 import { InlineStatusSelect, PriorityBadge } from '../ui/Badge';
 import { AppDropdown, AssigneePopup } from '../ui/Popups';
@@ -464,7 +465,7 @@ export function TaskDetailDrawer() {
                   >
                     <Calendar className="h-3.5 w-3.5" />
                     {formatDueDate(task.dueDate)}
-                    {isOverdue(task.dueDate, task.status) && <span className="text-[10px] uppercase">(Overdue)</span>}
+                    <DueCountdown dueDate={task.dueDate} status={task.status} />
                   </p>
                 </div>
 
