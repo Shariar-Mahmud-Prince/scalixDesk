@@ -916,6 +916,8 @@ export function NotionEditor({ value, onChange, placeholder = "Write, or type '/
   const commands = slash ? filterCommands(slash.query) : [];
   const words = wordCount(blocks);
 
+  const activeType = blocks.find((block) => block.id === activeBlockId)?.type;
+
   const tool = (label: string, active: boolean, onClick: () => void, icon: ReactNode) => (
     <button
       type="button"
@@ -930,36 +932,54 @@ export function NotionEditor({ value, onChange, placeholder = "Write, or type '/
     </button>
   );
 
+  const chip = (label: string, title: string, type: EditorBlock['type']) => (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      aria-pressed={activeType === type}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => activeBlockId && changeType(activeBlockId, type)}
+      className={`notion-chip ${activeType === type ? 'is-active' : ''}`}
+    >
+      {label}
+    </button>
+  );
+
   return (
     <div ref={shellRef} className="notion-editor notion-surface">
       <div className="notion-toolbar" onMouseDown={(event) => event.preventDefault()}>
-        {tool('Text', blocks.find((b) => b.id === activeBlockId)?.type === 'paragraph', () => activeBlockId && changeType(activeBlockId, 'paragraph'), <Type className="h-3.5 w-3.5" />)}
-        {tool('Heading 1', blocks.find((b) => b.id === activeBlockId)?.type === 'h1', () => activeBlockId && changeType(activeBlockId, 'h1'), <Heading1 className="h-3.5 w-3.5" />)}
-        {tool('Heading 2', blocks.find((b) => b.id === activeBlockId)?.type === 'h2', () => activeBlockId && changeType(activeBlockId, 'h2'), <Heading2 className="h-3.5 w-3.5" />)}
-        {tool('Heading 3', blocks.find((b) => b.id === activeBlockId)?.type === 'h3', () => activeBlockId && changeType(activeBlockId, 'h3'), <Heading3 className="h-3.5 w-3.5" />)}
-        <span className="notion-tool-gap" />
-        {tool('Bold · Ctrl+B', marks.bold, () => format('bold'), <Bold className="h-3.5 w-3.5" />)}
-        {tool('Italic · Ctrl+I', marks.italic, () => format('italic'), <Italic className="h-3.5 w-3.5" />)}
-        {tool('Underline · Ctrl+U', marks.underline, () => format('underline'), <Underline className="h-3.5 w-3.5" />)}
-        {tool('Strikethrough · Ctrl+Shift+S', marks.strike, () => format('strikeThrough'), <Strikethrough className="h-3.5 w-3.5" />)}
-        {tool('Inline code · Ctrl+E', false, () => wrapCode(), <Code className="h-3.5 w-3.5" />)}
-        {tool('Link · Ctrl+K', false, openLink, <Link2 className="h-3.5 w-3.5" />)}
-        {tool('Clear formatting', false, clearFormatting, <RemoveFormatting className="h-3.5 w-3.5" />)}
-        <span className="notion-tool-gap" />
-        {tool('Bulleted list', blocks.find((b) => b.id === activeBlockId)?.type === 'bullet', () => activeBlockId && changeType(activeBlockId, 'bullet'), <List className="h-3.5 w-3.5" />)}
-        {tool('Numbered list', blocks.find((b) => b.id === activeBlockId)?.type === 'numbered', () => activeBlockId && changeType(activeBlockId, 'numbered'), <ListOrdered className="h-3.5 w-3.5" />)}
-        {tool('To-do', blocks.find((b) => b.id === activeBlockId)?.type === 'todo', () => activeBlockId && changeType(activeBlockId, 'todo'), <ListChecks className="h-3.5 w-3.5" />)}
-        {tool('Toggle', blocks.find((b) => b.id === activeBlockId)?.type === 'toggle', () => activeBlockId && changeType(activeBlockId, 'toggle'), <ChevronRight className="h-3.5 w-3.5" />)}
-        {tool('Quote', blocks.find((b) => b.id === activeBlockId)?.type === 'quote', () => activeBlockId && changeType(activeBlockId, 'quote'), <TextQuote className="h-3.5 w-3.5" />)}
-        {tool('Callout', blocks.find((b) => b.id === activeBlockId)?.type === 'callout', () => activeBlockId && changeType(activeBlockId, 'callout'), <Lightbulb className="h-3.5 w-3.5" />)}
-        {tool('Divider', false, () => activeBlockId && changeType(activeBlockId, 'divider'), <Minus className="h-3.5 w-3.5" />)}
-        {tool('Code block', blocks.find((b) => b.id === activeBlockId)?.type === 'code', () => activeBlockId && changeType(activeBlockId, 'code'), <SquareCode className="h-3.5 w-3.5" />)}
-        <span className="notion-tool-gap" />
-        {tool('Color', colorsFor === 'bubble', () => {
-          const rect = shellRef.current?.getBoundingClientRect();
-          setPaletteAnchor(rect ? { top: rect.bottom - 28, left: Math.max(8, rect.right - 248) } : { top: 80, left: 80 });
-          setColorsFor((open) => (open === 'bubble' ? null : 'bubble'));
-        }, <Palette className="h-3.5 w-3.5" />)}
+        <div className="notion-toolbar-row">
+          {chip('Text', 'Text', 'paragraph')}
+          {chip('H1', 'Heading 1', 'h1')}
+          {chip('H2', 'Heading 2', 'h2')}
+          {chip('H3', 'Heading 3', 'h3')}
+          <span className="notion-tool-gap" />
+          {chip('List', 'Bulleted list', 'bullet')}
+          {chip('1.', 'Numbered list', 'numbered')}
+          {chip('To-do', 'To-do', 'todo')}
+          {chip('Toggle', 'Toggle', 'toggle')}
+          <span className="notion-tool-gap" />
+          {chip('Quote', 'Quote', 'quote')}
+          {chip('Callout', 'Callout', 'callout')}
+          {chip('—', 'Divider', 'divider')}
+          {chip('Code', 'Code block', 'code')}
+        </div>
+        <div className="notion-toolbar-row">
+          {tool('Bold · Ctrl+B', marks.bold, () => format('bold'), <Bold className="h-3.5 w-3.5" />)}
+          {tool('Italic · Ctrl+I', marks.italic, () => format('italic'), <Italic className="h-3.5 w-3.5" />)}
+          {tool('Underline · Ctrl+U', marks.underline, () => format('underline'), <Underline className="h-3.5 w-3.5" />)}
+          {tool('Strikethrough · Ctrl+Shift+S', marks.strike, () => format('strikeThrough'), <Strikethrough className="h-3.5 w-3.5" />)}
+          <span className="notion-tool-gap" />
+          {tool('Inline code · Ctrl+E', false, () => wrapCode(), <Code className="h-3.5 w-3.5" />)}
+          {tool('Link · Ctrl+K', false, openLink, <Link2 className="h-3.5 w-3.5" />)}
+          {tool('Clear formatting', false, clearFormatting, <RemoveFormatting className="h-3.5 w-3.5" />)}
+          {tool('Color', colorsFor === 'bubble', () => {
+            const rect = shellRef.current?.getBoundingClientRect();
+            setPaletteAnchor(rect ? { top: rect.bottom - 28, left: Math.max(8, rect.right - 248) } : { top: 80, left: 80 });
+            setColorsFor((open) => (open === 'bubble' ? null : 'bubble'));
+          }, <Palette className="h-3.5 w-3.5" />)}
+        </div>
       </div>
 
       <div className="notion-canvas">
@@ -1024,7 +1044,7 @@ export function NotionEditor({ value, onChange, placeholder = "Write, or type '/
       </div>
 
       <div className="notion-footer">
-        <span>Type / for commands · # heading · - list · [] to-do · &gt; quote · --- divider</span>
+        <span>Type / to insert a block</span>
         <span className={tooLong ? 'text-rose-600' : undefined}>
           {words} {words === 1 ? 'word' : 'words'}
           {tooLong ? ' · too long to save' : ''}

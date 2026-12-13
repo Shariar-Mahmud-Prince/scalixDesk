@@ -163,7 +163,7 @@ export function AssignTaskModal() {
           <NotionEditor
             value={description}
             onChange={setDescription}
-            placeholder="Brief, links, acceptance criteria — or type / for headings, lists, and to-dos"
+            placeholder="Add a description, or type / for blocks"
           />
         </div>
 

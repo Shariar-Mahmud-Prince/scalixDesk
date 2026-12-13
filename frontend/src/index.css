@@ -155,14 +155,21 @@
 .notion-toolbar,
 .notion-footer {
   display: flex;
+  align-items: center;
+}
+.notion-toolbar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 8px;
+  background: #f8fafc;
+}
+.notion-toolbar-row {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-}
-.notion-toolbar {
-  border-bottom: 1px solid #e2e8f0;
-  padding: 6px;
-  background: #f8fafc;
 }
 .dark .notion-toolbar {
   border-color: #1e293b;
@@ -172,7 +179,7 @@
   justify-content: space-between;
   gap: 8px;
   border-top: 1px solid #e2e8f0;
-  padding: 6px 10px;
+  padding: 6px 12px;
   color: #94a3b8;
   font-size: 11px;
 }
@@ -188,44 +195,61 @@
 .dark .notion-tool-gap {
   background: #334155;
 }
-.notion-tool {
+.notion-tool,
+.notion-chip {
   display: inline-flex;
-  height: 28px;
-  width: 28px;
   align-items: center;
   justify-content: center;
   border-radius: 6px;
   color: #475569;
 }
+.notion-tool {
+  height: 28px;
+  width: 28px;
+}
+.notion-chip {
+  height: 26px;
+  padding: 0 7px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
 .notion-tool:hover,
+.notion-chip:hover,
 .notion-menu-item:hover,
 .notion-menu-item.is-active {
   background: #eef2ff;
   color: #3730a3;
 }
-.notion-tool.is-active {
+.notion-tool.is-active,
+.notion-chip.is-active {
   background: #e0e7ff;
   color: #3730a3;
 }
-.dark .notion-tool {
+.dark .notion-tool,
+.dark .notion-chip {
   color: #cbd5e1;
 }
 .dark .notion-tool:hover,
 .dark .notion-tool.is-active,
+.dark .notion-chip:hover,
+.dark .notion-chip.is-active,
 .dark .notion-menu-item:hover,
 .dark .notion-menu-item.is-active {
   background: rgba(99, 102, 241, 0.22);
   color: #e0e7ff;
 }
 .notion-canvas {
+  min-height: 108px;
   max-height: 320px;
   overflow-y: auto;
-  padding: 8px 8px 10px;
+  padding: 6px 8px 10px;
 }
 .notion-block {
   position: relative;
   border-radius: 8px;
-  padding: 1px 4px 1px 46px;
+  padding: 2px 8px 2px 36px;
 }
 .notion-block.is-drop {
   box-shadow: inset 0 2px 0 #6366f1;
@@ -235,7 +259,13 @@
   left: 2px;
   top: 1px;
   display: flex;
+  align-items: center;
   opacity: 0;
+}
+.notion-gutter .notion-tool {
+  height: 22px;
+  width: 16px;
+  border-radius: 4px;
 }
 .notion-block:hover .notion-gutter,
 .notion-block:focus-within .notion-gutter {
@@ -243,7 +273,6 @@
 }
 @media (hover: none) {
   .notion-gutter { opacity: 1; }
-  .notion-block { padding-left: 52px; }
 }
 .notion-editable {
   min-height: 1.55em;
