@@ -10,6 +10,7 @@ import { TaskFilterBar, type TaskFilters, type ViewMode } from '../components/ta
 import { MemberBoardView } from '../components/tasks/MemberBoardView';
 import { TaskTableView } from '../components/tasks/TaskTableView';
 import type { TaskStatus, TaskView, UserDTO, UserSummary } from '../types';
+import { descriptionToPlain } from '../components/editor/model';
 
 /**
  * Main Team Board View (`/team`):
@@ -150,7 +151,7 @@ export function TeamBoardPage() {
       if (filters.priority !== 'ALL' && t.priority !== filters.priority) return false;
       if (filters.createdById !== 'ALL' && t.createdById !== filters.createdById) return false;
       if (q) {
-        const hay = `${t.title} ${t.description ?? ''} ${t.project?.name ?? ''} ${t.assignedTo.name} ${t.createdBy?.name ?? ''}`.toLowerCase();
+        const hay = `${t.title} ${descriptionToPlain(t.description)} ${t.project?.name ?? ''} ${t.assignedTo.name} ${t.createdBy?.name ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;

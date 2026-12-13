@@ -132,3 +132,367 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(99, 102, 241, 0.55);
 }
+
+/* Notion-style task description */
+.notion-editor {
+  overflow: hidden;
+  border-radius: 0.75rem;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+}
+.notion-editor:focus-within {
+  border-color: #6366f1;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+}
+.dark .notion-editor {
+  border-color: #334155;
+  background: #020617;
+}
+.dark .notion-editor:focus-within {
+  border-color: #818cf8;
+  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.2);
+}
+.notion-toolbar,
+.notion-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+.notion-toolbar {
+  border-bottom: 1px solid #e2e8f0;
+  padding: 6px;
+  background: #f8fafc;
+}
+.dark .notion-toolbar {
+  border-color: #1e293b;
+  background: #0f172a;
+}
+.notion-footer {
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid #e2e8f0;
+  padding: 6px 10px;
+  color: #94a3b8;
+  font-size: 11px;
+}
+.dark .notion-footer {
+  border-color: #1e293b;
+}
+.notion-tool-gap {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: #e2e8f0;
+}
+.dark .notion-tool-gap {
+  background: #334155;
+}
+.notion-tool {
+  display: inline-flex;
+  height: 28px;
+  width: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: #475569;
+}
+.notion-tool:hover,
+.notion-menu-item:hover,
+.notion-menu-item.is-active {
+  background: #eef2ff;
+  color: #3730a3;
+}
+.notion-tool.is-active {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+.dark .notion-tool {
+  color: #cbd5e1;
+}
+.dark .notion-tool:hover,
+.dark .notion-tool.is-active,
+.dark .notion-menu-item:hover,
+.dark .notion-menu-item.is-active {
+  background: rgba(99, 102, 241, 0.22);
+  color: #e0e7ff;
+}
+.notion-canvas {
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 8px 8px 10px;
+}
+.notion-block {
+  position: relative;
+  border-radius: 8px;
+  padding: 1px 4px 1px 46px;
+}
+.notion-block.is-drop {
+  box-shadow: inset 0 2px 0 #6366f1;
+}
+.notion-gutter {
+  position: absolute;
+  left: 2px;
+  top: 1px;
+  display: flex;
+  opacity: 0;
+}
+.notion-block:hover .notion-gutter,
+.notion-block:focus-within .notion-gutter {
+  opacity: 1;
+}
+@media (hover: none) {
+  .notion-gutter { opacity: 1; }
+  .notion-block { padding-left: 52px; }
+}
+.notion-editable {
+  min-height: 1.55em;
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+.notion-editable[data-empty="true"]:before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: #94a3b8;
+}
+.notion-content {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  border-radius: 8px;
+}
+.notion-block[data-type="h1"] .notion-editable { font-size: 1.45rem; font-weight: 650; letter-spacing: -0.02em; line-height: 1.25; }
+.notion-block[data-type="h2"] .notion-editable { font-size: 1.2rem; font-weight: 650; letter-spacing: -0.02em; line-height: 1.3; }
+.notion-block[data-type="h3"] .notion-editable { font-size: 1.02rem; font-weight: 650; line-height: 1.35; }
+.notion-block[data-type="quote"] .notion-content { border-left: 3px solid #cbd5e1; padding-left: 10px; }
+.notion-block[data-type="callout"] .notion-content {
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  padding: 8px 10px;
+}
+.dark .notion-block[data-type="quote"] .notion-content { border-left-color: #475569; }
+.dark .notion-block[data-type="callout"] .notion-content { border-color: #334155; background: #0f172a; }
+.notion-marker {
+  width: 1.25rem;
+  flex: none;
+  padding-top: 1px;
+  text-align: right;
+  color: #64748b;
+  font-size: 0.875rem;
+  user-select: none;
+}
+.notion-check {
+  margin-top: 3px;
+  display: inline-flex;
+  height: 16px;
+  width: 16px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  border: 1.5px solid #94a3b8;
+  color: white;
+}
+.notion-check.is-on { background: #4f46e5; border-color: #4f46e5; }
+.notion-struck { text-decoration: line-through; color: #64748b; }
+.notion-emoji-btn {
+  margin-top: 1px;
+  height: 24px;
+  width: 24px;
+  flex: none;
+  border-radius: 6px;
+  font-size: 15px;
+  line-height: 1;
+}
+.notion-emoji-btn:hover { background: #e2e8f0; }
+.dark .notion-emoji-btn:hover { background: #1e293b; }
+.notion-hr {
+  margin: 10px 0;
+  border: 0;
+  border-top: 1px solid #e2e8f0;
+}
+.dark .notion-hr { border-top-color: #334155; }
+.notion-code-block {
+  overflow: hidden;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+.notion-code-lang,
+.notion-lang {
+  display: block;
+  margin-left: auto;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 11px;
+  padding: 6px 8px 0;
+  text-align: right;
+}
+.notion-lang { border: 0; outline: none; }
+.notion-code-edit,
+.notion-code-block pre {
+  margin: 0;
+  padding: 4px 12px 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #e2e8f0;
+  white-space: pre-wrap;
+}
+.notion-toggle-edit { margin: 2px 0 4px 22px; color: #475569; }
+.dark .notion-toggle-edit { color: #cbd5e1; }
+.notion-menu,
+.notion-bubble {
+  position: fixed;
+  z-index: 80;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16);
+}
+.dark .notion-menu,
+.dark .notion-bubble {
+  border-color: #334155;
+  background: #0f172a;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+}
+.notion-menu { width: 272px; padding: 6px 0; }
+.notion-menu-scroll { max-height: 300px; overflow-y: auto; }
+.notion-menu-label {
+  padding: 6px 12px 2px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+.notion-menu-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  text-align: left;
+  font-size: 13px;
+  color: #334155;
+}
+.dark .notion-menu-item { color: #e2e8f0; }
+.notion-menu-icon {
+  display: inline-flex;
+  height: 28px;
+  width: 28px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  color: #475569;
+}
+.dark .notion-menu-icon { border-color: #334155; background: #020617; color: #cbd5e1; }
+.notion-bubble {
+  display: flex;
+  width: max-content;
+  transform: translateX(-50%);
+  padding: 4px;
+}
+.notion-palette { width: 232px; padding: 8px 8px 10px; }
+.notion-swatches { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 6px; }
+.notion-swatch {
+  display: inline-flex;
+  height: 22px;
+  width: 22px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+}
+.notion-swatch span { height: 16px; width: 16px; border-radius: 999px; }
+.notion-link-form { display: flex; width: 280px; gap: 6px; padding: 8px; }
+.notion-readonly .notion-read-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 2px 0;
+  border-radius: 8px;
+}
+.notion-readonly .notion-read-line[data-type="h1"] { font-size: 1.35rem; font-weight: 650; line-height: 1.25; }
+.notion-readonly .notion-read-line[data-type="h2"] { font-size: 1.15rem; font-weight: 650; line-height: 1.3; }
+.notion-readonly .notion-read-line[data-type="h3"] { font-size: 1rem; font-weight: 650; }
+.notion-readonly .notion-read-line[data-type="quote"] { border-left: 3px solid #cbd5e1; padding-left: 10px; }
+.notion-readonly .notion-read-line[data-type="callout"] {
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  padding: 8px 10px;
+}
+.dark .notion-readonly .notion-read-line[data-type="callout"] { border-color: #334155; background: #0f172a; }
+.notion-readonly .notion-code-block { margin: 8px 0; }
+.notion-toggle { margin: 4px 0; }
+.notion-toggle summary { display: flex; align-items: flex-start; gap: 6px; cursor: pointer; list-style: none; }
+.notion-toggle summary::-webkit-details-marker { display: none; }
+.notion-toggle-chevron { height: 14px; width: 14px; margin-top: 4px; flex: none; transition: transform 120ms ease; }
+.notion-toggle[open] .notion-toggle-chevron { transform: rotate(90deg); }
+.notion-toggle-body { margin: 2px 0 4px 22px; }
+.notion-emoji { font-size: 15px; line-height: 1.4; }
+.notion-surface :not(pre) > span code,
+.notion-surface code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92em;
+  border-radius: 4px;
+  background: #f1f5f9;
+  padding: 0.05em 0.3em;
+}
+.notion-code-block code { background: transparent; padding: 0; color: inherit; }
+.dark .notion-surface :not(pre) > span code,
+.dark .notion-surface .notion-editable code { background: #1e293b; }
+.notion-surface a { color: #4f46e5; text-decoration: underline; }
+.notion-surface [data-color="gray"]:not(mark) { color: #64748b; }
+.notion-surface [data-color="brown"]:not(mark) { color: #92400e; }
+.notion-surface [data-color="orange"]:not(mark) { color: #c2410c; }
+.notion-surface [data-color="yellow"]:not(mark) { color: #a16207; }
+.notion-surface [data-color="green"]:not(mark) { color: #15803d; }
+.notion-surface [data-color="blue"]:not(mark) { color: #1d4ed8; }
+.notion-surface [data-color="purple"]:not(mark) { color: #7e22ce; }
+.notion-surface [data-color="pink"]:not(mark) { color: #be185d; }
+.notion-surface [data-color="red"]:not(mark) { color: #b91c1c; }
+.dark .notion-surface [data-color="gray"]:not(mark) { color: #94a3b8; }
+.dark .notion-surface [data-color="brown"]:not(mark) { color: #fcd34d; }
+.dark .notion-surface [data-color="orange"]:not(mark) { color: #fdba74; }
+.dark .notion-surface [data-color="yellow"]:not(mark) { color: #fde047; }
+.dark .notion-surface [data-color="green"]:not(mark) { color: #86efac; }
+.dark .notion-surface [data-color="blue"]:not(mark) { color: #93c5fd; }
+.dark .notion-surface [data-color="purple"]:not(mark) { color: #d8b4fe; }
+.dark .notion-surface [data-color="pink"]:not(mark) { color: #f9a8d4; }
+.dark .notion-surface [data-color="red"]:not(mark) { color: #fca5a5; }
+.notion-surface [data-bg="gray"] { background: #f1f5f9; }
+.notion-surface [data-bg="brown"] { background: #fef3c7; }
+.notion-surface [data-bg="orange"] { background: #ffedd5; }
+.notion-surface [data-bg="yellow"] { background: #fef9c3; }
+.notion-surface [data-bg="green"] { background: #dcfce7; }
+.notion-surface [data-bg="blue"] { background: #dbeafe; }
+.notion-surface [data-bg="purple"] { background: #f3e8ff; }
+.notion-surface [data-bg="pink"] { background: #fce7f3; }
+.notion-surface [data-bg="red"] { background: #fee2e2; }
+.dark .notion-surface [data-bg="gray"] { background: #1e293b; }
+.dark .notion-surface [data-bg="brown"] { background: #451a03; }
+.dark .notion-surface [data-bg="orange"] { background: #431407; }
+.dark .notion-surface [data-bg="yellow"] { background: #422006; }
+.dark .notion-surface [data-bg="green"] { background: #052e16; }
+.dark .notion-surface [data-bg="blue"] { background: #172554; }
+.dark .notion-surface [data-bg="purple"] { background: #3b0764; }
+.dark .notion-surface [data-bg="pink"] { background: #500724; }
+.dark .notion-surface [data-bg="red"] { background: #450a0a; }
+.notion-surface mark[data-color="gray"] { background: #e2e8f0; color: inherit; border-radius: 3px; }
+.notion-surface mark[data-color="brown"] { background: #fde68a; color: inherit; border-radius: 3px; }
+.notion-surface mark[data-color="orange"] { background: #fed7aa; color: inherit; border-radius: 3px; }
+.notion-surface mark[data-color="yellow"] { background: #fef08a; color: inherit; border-radius: 3px; }
+.notion-surface mark[data-color="green"] { background: #bbf7d0; color: inherit; border-radius: 3px; }
+.notion-surface mark[data-color="blue"] { background: #bfdbfe; color: inherit; border-radius: 3px; }
+.notion-surface mark[data-color="purple"] { background: #e9d5ff; color: inherit; border-radius: 3px; }
+.notion-surface mark[data-color="pink"] { background: #fbcfe8; color: inherit; border-radius: 3px; }
+.notion-surface mark[data-color="red"] { background: #fecaca; color: inherit; border-radius: 3px; }
+.dark .notion-surface mark[data-color] { color: #0f172a; }

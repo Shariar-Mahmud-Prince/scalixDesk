@@ -9,6 +9,7 @@ import { PRIORITY_META, STATUS_META, TASK_STATUSES } from '../../lib/format';
 import { Modal } from '../ui/Modal';
 import { AppDropdown, AssigneePopup } from '../ui/Popups';
 import { AttachmentDropzone } from './AttachmentDropzone';
+import { NotionEditor } from '../editor/NotionEditor';
 import type { TaskPriority, TaskStatus } from '../../types';
 
 export function AssignTaskModal() {
@@ -139,7 +140,7 @@ export function AssignTaskModal() {
       onClose={closeAssignModal}
       title="Assign New Task"
       subtitle="Assign directly to any team member's column or inside an accessible private project space."
-      size="md"
+      size="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
@@ -159,12 +160,10 @@ export function AssignTaskModal() {
 
         <div>
           <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Description</label>
-          <textarea
-            rows={3}
+          <NotionEditor
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Brief, asset links, acceptance criteria..."
-            className="glass-input w-full px-3 py-2 text-sm"
+            onChange={setDescription}
+            placeholder="Brief, links, acceptance criteria — or type / for headings, lists, and to-dos"
           />
         </div>
 

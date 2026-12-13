@@ -16,6 +16,7 @@ import { TaskTableView } from '../components/tasks/TaskTableView';
 import { ProjectMembersModal } from '../components/projects/ProjectMembersModal';
 import { EditProjectModal } from '../components/projects/EditProjectModal';
 import type { TaskStatus, TaskView, UserSummary } from '../types';
+import { descriptionToPlain } from '../components/editor/model';
 
 export function ProjectSpacePage() {
   const { id } = useParams();
@@ -171,7 +172,7 @@ export function ProjectSpacePage() {
       if (filters.priority !== 'ALL' && t.priority !== filters.priority) return false;
       if (filters.createdById !== 'ALL' && t.createdById !== filters.createdById) return false;
       if (q) {
-        const hay = `${t.title} ${t.description ?? ''} ${t.assignedTo.name} ${t.createdBy?.name ?? ''}`.toLowerCase();
+        const hay = `${t.title} ${descriptionToPlain(t.description)} ${t.assignedTo.name} ${t.createdBy?.name ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;

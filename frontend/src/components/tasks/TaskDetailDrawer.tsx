@@ -12,6 +12,8 @@ import { InlineStatusSelect, PriorityBadge } from '../ui/Badge';
 import { AppDropdown, AssigneePopup } from '../ui/Popups';
 import { ImageLightbox } from '../ui/ImageLightbox';
 import { AttachmentDropzone } from './AttachmentDropzone';
+import { NotionEditor } from '../editor/NotionEditor';
+import { RichDescription } from '../editor/RichDescription';
 import type { TaskAttachmentDTO, TaskPriority, TaskStatus } from '../../types';
 
 export function TaskDetailDrawer() {
@@ -322,12 +324,7 @@ export function TaskDetailDrawer() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">Description</label>
-                <textarea
-                  rows={4}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="glass-input w-full px-3 py-2 text-sm"
-                />
+                <NotionEditor value={description} onChange={setDescription} />
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
@@ -489,8 +486,8 @@ export function TaskDetailDrawer() {
                 <h3 className="text-xs font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400">
                   Description
                 </h3>
-                <div className="mt-2 rounded-xl border border-slate-200/80 bg-white p-3.5 text-sm leading-6 whitespace-pre-wrap text-slate-700 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-200">
-                  {task.description || <span className="text-slate-400 italic">No description provided.</span>}
+                <div className="mt-2 rounded-xl border border-slate-200/80 bg-white p-3.5 text-sm leading-6 text-slate-700 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-200">
+                  <RichDescription value={task.description} />
                 </div>
               </div>
 

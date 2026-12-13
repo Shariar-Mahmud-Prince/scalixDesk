@@ -9,6 +9,7 @@ import { getWorkspaceSettings } from './workspace.service';
 import { normalizePreferences } from '../types/auth';
 import type { TaskRecord, UserSummary } from './dto';
 import type { TaskStatus } from '@prisma/client';
+import { descriptionToPlain } from '../utils/richText';
 
 export interface PublicSmtpSettings {
   enabled: boolean;
@@ -299,7 +300,7 @@ export const emailService = {
             { label: 'Project', value: task.project?.name ?? 'Team Board' },
             ...(task.dueDate ? [{ label: 'Due Date', value: task.dueDate }] : []),
           ],
-          quote: task.description ?? undefined,
+          quote: descriptionToPlain(task.description) || undefined,
           ctaLabel: 'View Task Board',
           ctaUrl: link,
         }),
