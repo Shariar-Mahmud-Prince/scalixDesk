@@ -6,6 +6,7 @@ import {
   Bell,
   ChevronDown,
   ChevronRight,
+  ClipboardList,
   FolderKanban,
   FolderLock,
   KeyRound,
@@ -199,6 +200,7 @@ export function AppLayout() {
     if (p.startsWith('/boards/')) return 'Member Board';
     if (p.startsWith('/projects/')) return 'Project Space';
     if (p.startsWith('/daily-updates')) return 'Daily Updates';
+    if (p.startsWith('/team-chat')) return 'Team Chat';
     if (p.startsWith('/notifications')) return 'Alerts';
     if (p.startsWith('/settings')) return 'Settings';
     if (p.startsWith('/admin')) return 'Admin Panel';
@@ -206,10 +208,13 @@ export function AppLayout() {
     return activeWorkspace.workspaceName;
   }, [location.pathname, activeWorkspace.workspaceName]);
 
-  const dailyBadgeCount =
+  const updatesBadgeCount =
     user?.role === 'ADMIN'
-      ? dailyStatus?.unreadCount ?? 0
-      : (dailyStatus?.unreadCount ?? 0) + (dailyStatus && !dailyStatus.submittedToday ? 1 : 0);
+      ? dailyStatus?.pendingTodayCount ?? 0
+      : dailyStatus && !dailyStatus.submittedToday
+        ? 1
+        : 0;
+  const chatBadgeCount = dailyStatus?.unreadCount ?? 0;
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition ${
@@ -284,11 +289,20 @@ export function AppLayout() {
             </NavLink>
           )}
           <NavLink to="/daily-updates" onClick={() => setMobileSidebarOpen(false)} className={navLinkClass}>
-            <MessageSquareText className="h-4 w-4 shrink-0" />
+            <ClipboardList className="h-4 w-4 shrink-0" />
             <span className="flex-1 truncate">Daily Updates</span>
-            {dailyBadgeCount > 0 && (
+            {updatesBadgeCount > 0 && (
               <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                {dailyBadgeCount}
+                {updatesBadgeCount}
+              </span>
+            )}
+          </NavLink>
+          <NavLink to="/team-chat" onClick={() => setMobileSidebarOpen(false)} className={navLinkClass}>
+            <MessageSquareText className="h-4 w-4 shrink-0" />
+            <span className="flex-1 truncate">Team Chat</span>
+            {chatBadgeCount > 0 && (
+              <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                {chatBadgeCount}
               </span>
             )}
           </NavLink>
@@ -577,10 +591,10 @@ export function AppLayout() {
             }
           >
             <span className="relative">
-              <MessageSquareText className="h-5 w-5" />
-              {dailyBadgeCount > 0 && (
+              <ClipboardList className="h-5 w-5" />
+              {updatesBadgeCount > 0 && (
                 <span className="absolute -top-1 -right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-indigo-600 px-1 text-[9px] font-bold text-white">
-                  {dailyBadgeCount}
+                  {updatesBadgeCount}
                 </span>
               )}
             </span>

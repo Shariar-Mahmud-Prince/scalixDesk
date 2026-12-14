@@ -14,6 +14,7 @@ import { ProjectSpacePage } from './pages/ProjectSpacePage';
 import { AdminPanelPage } from './pages/AdminPanelPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { DailyUpdatesPage } from './pages/DailyUpdatesPage';
+import { TeamChatPage } from './pages/TeamChatPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { SecretSpacePage } from './pages/SecretSpacePage';
 
@@ -88,6 +89,7 @@ export function App() {
               <Route path="/boards/:userId" element={<UserBoardPage />} />
               <Route path="/projects/:id" element={<ProjectSpacePage />} />
               <Route path="/daily-updates" element={<DailyUpdatesPage />} />
+              <Route path="/team-chat" element={<TeamChatPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route

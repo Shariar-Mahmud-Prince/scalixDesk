@@ -256,6 +256,62 @@ export const createDailyUpdateSchema = z.object({
   message: trimmed(1, 5000),
 });
 
+const workDateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD');
+
+const optionalHttpUrl = z
+  .union([z.string().max(500), z.null()])
+  .optional()
+  .transform((value) => {
+    if (value === undefined) return undefined;
+    if (value === null) return null;
+    const trimmedValue = value.trim();
+    return trimmedValue ? trimmedValue : null;
+  })
+  .refine((value) => value === undefined || value === null || /^https?:\/\/\S+$/i.test(value), {
+    message: 'Enter a valid http(s) URL',
+  });
+
+function isQuarterHour(value: number): boolean {
+  return Number.isFinite(value) && Math.abs(value * 4 - Math.round(value * 4)) < 1e-6;
+}
+
+export const workLogSchema = z
+  .object({
+    workDate: workDateString,
+    taskTitle: trimmed(1, 255),
+    hours: z.coerce.number(),
+    projectId: z.number().int().positive().nullable().optional(),
+    productName: z.string().trim().max(150).nullable().optional(),
+    notes: optionalText(1000),
+    videoUrl: optionalHttpUrl,
+    taskUrl: optionalHttpUrl,
+    taskId: z.number().int().positive().nullable().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (!isQuarterHour(value.hours) || value.hours < 0.25 || value.hours > 24) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['hours'],
+        message: 'Hours must be between 0.25 and 24 in 0.25 steps',
+      });
+    }
+    const product = value.productName?.trim() ?? '';
+    if (!value.projectId && product.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['productName'],
+        message: 'Choose a project or enter a product name',
+      });
+    }
+  });
+
+export const workLogListQuerySchema = z.object({
+  from: workDateString.optional(),
+  to: workDateString.optional(),
+  userId: z.coerce.number().int().positive().optional(),
+  projectId: z.coerce.number().int().positive().optional(),
+});
+
 export const registerDeviceSchema = z.object({
   token: trimmed(10, 512),
   platform: z.nativeEnum(DevicePlatform).default(DevicePlatform.ANDROID),

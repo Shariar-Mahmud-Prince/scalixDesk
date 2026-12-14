@@ -5,6 +5,9 @@ import type {
   AuthUser,
   CommentDTO,
   DailyUpdateDTO,
+  WorkLogEntryDTO,
+  WorkLogListResponse,
+  WorkLogWritePayload,
   DailyUpdateInboxResponse,
   DailyUpdateMyResponse,
   DailyUpdateSettingsDTO,
@@ -250,6 +253,24 @@ export const dailyUpdatesApi = {
   adminCleanup: async () => {
     const { data } = await api.delete<{ ok: boolean; deletedCount: number; retentionDays: number }>('/daily-updates/admin/cleanup');
     return data;
+  },
+};
+
+export const workLogsApi = {
+  list: async (params?: { from?: string; to?: string; userId?: number; projectId?: number }) => {
+    const { data } = await api.get<WorkLogListResponse>('/work-logs', { params });
+    return data;
+  },
+  create: async (payload: WorkLogWritePayload) => {
+    const { data } = await api.post<{ entry: WorkLogEntryDTO }>('/work-logs', payload);
+    return data.entry;
+  },
+  update: async (id: number, payload: WorkLogWritePayload) => {
+    const { data } = await api.patch<{ entry: WorkLogEntryDTO }>(`/work-logs/${id}`, payload);
+    return data.entry;
+  },
+  remove: async (id: number) => {
+    await api.delete(`/work-logs/${id}`);
   },
 };
 

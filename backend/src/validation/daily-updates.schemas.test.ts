@@ -4,6 +4,7 @@ import {
   registerDeviceSchema,
   unregisterDeviceSchema,
   updateDailyUpdateSettingsSchema,
+  workLogSchema,
 } from './schemas';
 
 describe('Daily Updates & Push Notification Zod Schemas', () => {
@@ -44,5 +45,47 @@ describe('Daily Updates & Push Notification Zod Schemas', () => {
     // Rejects out-of-range retention days
     expect(updateDailyUpdateSettingsSchema.safeParse({ dailyRetentionDays: 0 }).success).toBe(false);
     expect(updateDailyUpdateSettingsSchema.safeParse({ dailyRetentionDays: 500 }).success).toBe(false);
+  });
+
+  it('accepts a structured work log and rejects bad hours, links, and a missing product', () => {
+    const ok = workLogSchema.safeParse({
+      workDate: '2026-12-14',
+      taskTitle: 'Checkout bugfix',
+      hours: 1.5,
+      projectId: 4,
+      notes: 'Fixed the tax rounding case',
+      videoUrl: 'https://www.loom.com/share/abc',
+      taskUrl: 'https://github.com/scalix/desk/issues/12',
+    });
+    expect(ok.success).toBe(true);
+
+    const customProduct = workLogSchema.safeParse({
+      workDate: '2026-12-14',
+      taskTitle: 'Client call',
+      hours: 0.25,
+      productName: 'Acme retainers',
+      videoUrl: '',
+      taskUrl: null,
+    });
+    expect(customProduct.success).toBe(true);
+    if (customProduct.success) {
+      expect(customProduct.data.videoUrl).toBeNull();
+    }
+
+    expect(
+      workLogSchema.safeParse({ workDate: '2026-12-14', taskTitle: 'X', hours: 0.3, productName: 'Acme' }).success,
+    ).toBe(false);
+    expect(
+      workLogSchema.safeParse({ workDate: '2026-12-14', taskTitle: 'X', hours: 1, productName: '   ' }).success,
+    ).toBe(false);
+    expect(
+      workLogSchema.safeParse({
+        workDate: '2026-12-14',
+        taskTitle: 'X',
+        hours: 1,
+        productName: 'Acme',
+        taskUrl: 'not-a-url',
+      }).success,
+    ).toBe(false);
   });
 });

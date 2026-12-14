@@ -22,6 +22,7 @@ import adminRoutes from './routes/admin.routes';
 import workspaceRoutes from './routes/workspace.routes';
 import notificationsRoutes from './routes/notifications.routes';
 import dailyUpdatesRoutes from './routes/daily-updates.routes';
+import workLogsRoutes from './routes/work-logs.routes';
 import secretSpaceRoutes from './routes/secret-space.routes';
 import { apiRateLimit } from './middleware/rateLimits';
 
@@ -113,6 +114,7 @@ export function createApp() {
   app.use('/api/workspace', authenticate, workspaceRoutes);
   app.use('/api/notifications', authenticate, notificationsRoutes);
   app.use('/api/daily-updates', authenticate, dailyUpdatesRoutes);
+  app.use('/api/work-logs', authenticate, workLogsRoutes);
   app.use('/api/secret-space', authenticate, secretSpaceRoutes);
   app.use('/api/admin', authenticate, adminRoutes);
 

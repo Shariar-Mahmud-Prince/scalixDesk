@@ -308,7 +308,7 @@ export function DailyUpdatesPushTab() {
             <div>
               <h2 className="text-sm font-bold text-slate-900 dark:text-white">30-Day Auto-Cleanup Policy</h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Automatically purge old daily work updates daily at 03:00 AM to keep database storage lean.
+                Automatically purge old Team Chat messages daily at 03:00 AM. The Daily Updates work log is kept.
               </p>
             </div>
           </div>
@@ -532,13 +532,13 @@ export function DailyUpdatesPushTab() {
       <Modal
         open={cleanupModalOpen}
         onClose={() => setCleanupModalOpen(false)}
-        title="Clean Old Daily Updates"
-        subtitle="This permanently deletes expired daily work update messages from the database."
+        title="Clean old Team Chat messages"
+        subtitle="This permanently deletes expired Team Chat messages. The Daily Updates work log is kept."
         size="sm"
       >
         <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">
-          All daily work updates older than <strong>{retentionDays} days</strong> will be permanently removed. Recent
-          updates within the last {retentionDays} days will remain untouched.
+          Team Chat messages older than <strong>{retentionDays} days</strong> will be permanently removed. Recent
+          messages and the Daily Updates work log stay in place.
         </p>
         <div className="mt-5 flex justify-end gap-2">
           <button

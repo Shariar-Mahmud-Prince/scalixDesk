@@ -264,6 +264,53 @@ export interface DailyUpdateThreadResponse {
   updates: DailyUpdateDTO[];
 }
 
+export interface WorkLogEntryDTO {
+  id: number;
+  userId: number;
+  workDate: string;
+  taskTitle: string;
+  hours: number;
+  projectId: number | null;
+  productName: string;
+  notes: string | null;
+  videoUrl: string | null;
+  taskUrl: string | null;
+  taskId: number | null;
+  createdAt: string;
+  updatedAt: string;
+  user: UserSummary;
+  project: { id: number; name: string } | null;
+  task: { id: number; title: string } | null;
+}
+
+export interface WorkLogListResponse {
+  workDate: string;
+  timezone: string;
+  from: string;
+  to: string;
+  totalHours: number;
+  todayHours: number;
+  submittedToday: boolean;
+  team: {
+    totalMembers: number;
+    submittedTodayCount: number;
+    pendingTodayCount: number;
+  } | null;
+  entries: WorkLogEntryDTO[];
+}
+
+export interface WorkLogWritePayload {
+  workDate: string;
+  taskTitle: string;
+  hours: number;
+  projectId?: number | null;
+  productName?: string | null;
+  notes?: string | null;
+  videoUrl?: string | null;
+  taskUrl?: string | null;
+  taskId?: number | null;
+}
+
 export interface DailyUpdateSettingsDTO {
   dailyReminderEnabled: boolean;
   dailyReminderTime: string;

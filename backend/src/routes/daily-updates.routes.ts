@@ -62,7 +62,7 @@ router.get(
     const settings = await getDailyUpdateSettings();
     const { workDate } = getWorkspaceNow(settings.dailyReminderTimezone);
 
-    const [updates] = await Promise.all([
+    const [updates, , loggedToday] = await Promise.all([
       prisma.dailyUpdate.findMany({
         where: { targetUserId: actor.id },
         include: { user: { select: userSummarySelect } },
@@ -73,9 +73,10 @@ router.get(
         where: { targetUserId: actor.id, isReadByUser: false },
         data: { isReadByUser: true },
       }),
+      prisma.workLogEntry.count({ where: { userId: actor.id, workDate } }),
     ]);
 
-    const submittedToday = updates.some((u) => u.workDate === workDate && u.senderRole === Role.USER);
+    const submittedToday = loggedToday > 0;
 
     res.json({
       workDate,
@@ -97,28 +98,28 @@ router.get(
     const { workDate } = getWorkspaceNow(settings.dailyReminderTimezone);
 
     if (actor.role === Role.ADMIN) {
-      const [unreadCount, activeUsers, submittedTodayRows] = await Promise.all([
+      const [unreadCount, activeUsers, loggedTodayRows] = await Promise.all([
         prisma.dailyUpdate.count({ where: { isReadByAdmin: false, senderRole: Role.USER } }),
-        prisma.user.count({ where: { isActive: true, role: Role.USER } }),
-        prisma.dailyUpdate.findMany({
-          where: { workDate, senderRole: Role.USER },
-          select: { targetUserId: true },
-          distinct: ['targetUserId'],
+        prisma.user.findMany({ where: { isActive: true, role: Role.USER }, select: { id: true } }),
+        prisma.workLogEntry.findMany({
+          where: { workDate },
+          select: { userId: true },
+          distinct: ['userId'],
         }),
       ]);
+      const activeIds = new Set(activeUsers.map((user) => user.id));
+      const submittedCount = loggedTodayRows.filter((row) => activeIds.has(row.userId)).length;
       res.json({
         workDate,
         unreadCount,
-        pendingTodayCount: Math.max(0, activeUsers - submittedTodayRows.length),
+        pendingTodayCount: Math.max(0, activeUsers.length - submittedCount),
         submittedToday: true,
       });
       return;
     }
 
-    const [submittedTodayCount, unreadReplies] = await Promise.all([
-      prisma.dailyUpdate.count({
-        where: { targetUserId: actor.id, workDate, senderRole: Role.USER },
-      }),
+    const [loggedToday, unreadReplies] = await Promise.all([
+      prisma.workLogEntry.count({ where: { userId: actor.id, workDate } }),
       prisma.dailyUpdate.count({
         where: { targetUserId: actor.id, isReadByUser: false, senderRole: Role.ADMIN },
       }),
@@ -126,9 +127,9 @@ router.get(
 
     res.json({
       workDate,
-      submittedToday: submittedTodayCount > 0,
+      submittedToday: loggedToday > 0,
       unreadCount: unreadReplies,
-      pendingTodayCount: submittedTodayCount > 0 ? 0 : 1,
+      pendingTodayCount: loggedToday > 0 ? 0 : 1,
     });
   }),
 );
@@ -174,7 +175,7 @@ router.post(
           body: preview,
           channelId: 'scalix_updates_v3',
           data: {
-            route: `/daily-updates?userId=${actor.id}`,
+            route: `/team-chat?userId=${actor.id}`,
             userId: String(actor.id),
             workDate,
           },
@@ -208,7 +209,7 @@ router.get(
     });
 
     const memberIds = members.map((m) => m.id);
-    const [allUpdates, unreadGrouped] = await Promise.all([
+    const [allUpdates, unreadGrouped, loggedToday] = await Promise.all([
       memberIds.length > 0
         ? prisma.dailyUpdate.findMany({
             where: { targetUserId: { in: memberIds } },
@@ -230,18 +231,22 @@ router.get(
             _count: { id: true },
           })
         : Promise.resolve([]),
+      memberIds.length > 0
+        ? prisma.workLogEntry.findMany({
+            where: { workDate, userId: { in: memberIds } },
+            select: { userId: true },
+            distinct: ['userId'],
+          })
+        : Promise.resolve([]),
     ]);
 
     const unreadMap = new Map<number, number>(unreadGrouped.map((g) => [g.targetUserId, g._count.id]));
     const latestMap = new Map<number, (typeof allUpdates)[number]>();
-    const submittedTodaySet = new Set<number>();
+    const submittedTodaySet = new Set(loggedToday.map((row) => row.userId));
 
     for (const row of allUpdates) {
       if (!latestMap.has(row.targetUserId)) {
         latestMap.set(row.targetUserId, row);
-      }
-      if (row.workDate === workDate && row.senderRole === Role.USER) {
-        submittedTodaySet.add(row.targetUserId);
       }
     }
 
@@ -305,7 +310,7 @@ router.get(
     });
     if (!targetUser) throw notFound('Team member not found');
 
-    const [updates] = await Promise.all([
+    const [updates, , loggedToday] = await Promise.all([
       prisma.dailyUpdate.findMany({
         where: { targetUserId },
         include: { user: { select: userSummarySelect } },
@@ -316,9 +321,10 @@ router.get(
         where: { targetUserId, isReadByAdmin: false },
         data: { isReadByAdmin: true },
       }),
+      prisma.workLogEntry.count({ where: { userId: targetUserId, workDate } }),
     ]);
 
-    const submittedToday = updates.some((u) => u.workDate === workDate && u.senderRole === Role.USER);
+    const submittedToday = loggedToday > 0;
 
     res.json({
       user: targetUser,
@@ -370,7 +376,7 @@ router.post(
       title: `Reply from ${actor.name}`,
       body: preview,
       channelId: 'scalix_updates_v3',
-      data: { route: '/daily-updates', workDate },
+      data: { route: '/team-chat', workDate },
     });
 
     res.status(201).json({ update: formatUpdate(created) });

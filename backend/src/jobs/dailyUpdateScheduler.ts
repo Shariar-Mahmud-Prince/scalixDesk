@@ -59,14 +59,14 @@ export async function runMissingDailyUpdateCheck(): Promise<{ triggered: boolean
       where: { isActive: true, role: Role.USER },
       select: { id: true, name: true, email: true },
     }),
-    prisma.dailyUpdate.findMany({
-      where: { workDate: now.workDate, senderRole: Role.USER },
-      select: { targetUserId: true },
-      distinct: ['targetUserId'],
+    prisma.workLogEntry.findMany({
+      where: { workDate: now.workDate },
+      select: { userId: true },
+      distinct: ['userId'],
     }),
   ]);
 
-  const submittedIds = new Set(submittedRows.map((r) => r.targetUserId));
+  const submittedIds = new Set(submittedRows.map((r) => r.userId));
   const missingUsers = activeUsers.filter((u) => !submittedIds.has(u.id));
 
   for (const user of missingUsers) {

@@ -83,10 +83,11 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  createdProjects    Project[]       @relation("ProjectCreator")
+  createdProjects    Project[]        @relation("ProjectCreator")
   projectMemberships ProjectMember[]
-  assignedTasks       Task[]           @relation("TaskAssignee")
-  createdTasks        Task[]           @relation("TaskCreator")
+  assignedTasks      Task[]           @relation("TaskAssignee")
+  createdTasks       Task[]           @relation("TaskCreator")
+  workLogs           WorkLogEntry[]
   comments            TaskComment[]
   uploadedAttachments TaskAttachment[] @relation("AttachmentUploader")
   sentDailyUpdates    DailyUpdate[]    @relation("DailyUpdateSender")
@@ -115,6 +116,7 @@ model Project {
   createdBy User            @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: Restrict)
   members   ProjectMember[]
   tasks     Task[]
+  workLogs  WorkLogEntry[]
 
   @@index([createdById])
   @@index([status])
@@ -155,6 +157,7 @@ model Task {
   project     Project?         @relation(fields: [projectId], references: [id], onDelete: Cascade)
   comments    TaskComment[]
   attachments TaskAttachment[]
+  workLogs    WorkLogEntry[]
 
   @@index([assignedToId])
   @@index([createdById])
@@ -289,6 +292,34 @@ model DailyUpdate {
   @@index([targetUserId, workDate])
   @@index([createdAt])
   @@map("daily_updates")
+}
+
+/// One row is one piece of work logged for a day. Daily Updates reads this sheet.
+/// Team Chat messages stay on DailyUpdate and are not used for "logged today".
+model WorkLogEntry {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @map("user_id")
+  workDate    String   @map("work_date") @db.VarChar(10)
+  taskTitle   String   @map("task_title") @db.VarChar(255)
+  hours       Decimal  @map("hours") @db.Decimal(4, 2)
+  projectId   Int?     @map("project_id")
+  productName String   @map("product_name") @db.VarChar(150)
+  notes       String?  @db.VarChar(1000)
+  videoUrl    String?  @map("video_url") @db.VarChar(500)
+  taskUrl     String?  @map("task_url") @db.VarChar(500)
+  taskId      Int?     @map("task_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  task    Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  @@index([userId, workDate])
+  @@index([workDate])
+  @@index([projectId])
+  @@index([taskId])
+  @@map("work_log_entries")
 }
 
 model DeviceToken {

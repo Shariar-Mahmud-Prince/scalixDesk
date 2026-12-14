@@ -92,8 +92,8 @@ export function useMobileBridge(): void {
 
       const loc = locationRef.current;
       // On mobile Daily Updates thread view, Back returns to the inbox list first
-      if (loc.pathname === '/daily-updates' && new URLSearchParams(loc.search).has('userId')) {
-        navigate('/daily-updates', { replace: true });
+      if (loc.pathname === '/team-chat' && new URLSearchParams(loc.search).has('userId')) {
+        navigate('/team-chat', { replace: true });
         return;
       }
 
