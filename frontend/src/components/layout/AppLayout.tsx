@@ -554,15 +554,15 @@ export function AppLayout() {
             to="/team"
             onClick={() => triggerHaptic()}
             className={({ isActive }) =>
-              `flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
+              `flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] font-semibold transition ${
                 isActive || location.pathname.startsWith('/boards/')
                   ? 'text-indigo-600 dark:text-indigo-400'
                   : 'text-slate-500 dark:text-slate-400'
               }`
             }
           >
-            <Users className="h-5 w-5" />
-            <span>Boards</span>
+            <Users className="h-5 w-5 shrink-0" />
+            <span className="max-w-full truncate">Boards</span>
           </NavLink>
 
           <button
@@ -571,67 +571,67 @@ export function AppLayout() {
               triggerHaptic();
               setProjectsSheetOpen(true);
             }}
-            className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
+            className={`flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] font-semibold transition ${
               location.pathname.startsWith('/projects/')
                 ? 'text-indigo-600 dark:text-indigo-400'
                 : 'text-slate-500 dark:text-slate-400'
             }`}
           >
-            <FolderKanban className="h-5 w-5" />
-            <span>Projects</span>
+            <FolderKanban className="h-5 w-5 shrink-0" />
+            <span className="max-w-full truncate">Projects</span>
           </button>
 
           <NavLink
             to="/daily-updates"
             onClick={() => triggerHaptic()}
             className={({ isActive }) =>
-              `relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
+              `relative flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] font-semibold transition ${
                 isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'
               }`
             }
           >
             <span className="relative">
-              <ClipboardList className="h-5 w-5" />
+              <ClipboardList className="h-5 w-5 shrink-0" />
               {updatesBadgeCount > 0 && (
                 <span className="absolute -top-1 -right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-indigo-600 px-1 text-[9px] font-bold text-white">
                   {updatesBadgeCount}
                 </span>
               )}
             </span>
-            <span>Updates</span>
+            <span className="max-w-full truncate">Updates</span>
           </NavLink>
 
           <NavLink
-            to="/notifications"
+            to="/team-chat"
             onClick={() => triggerHaptic()}
             className={({ isActive }) =>
-              `relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
+              `relative flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] font-semibold transition ${
                 isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'
               }`
             }
           >
             <span className="relative">
-              <Bell className="h-5 w-5" />
-              {unreadNotifCount > 0 && (
-                <span className="absolute -top-1 -right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
-                  {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
+              <MessageSquareText className="h-5 w-5 shrink-0" />
+              {chatBadgeCount > 0 && (
+                <span className="absolute -top-1 -right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-indigo-600 px-1 text-[9px] font-bold text-white">
+                  {chatBadgeCount > 9 ? '9+' : chatBadgeCount}
                 </span>
               )}
             </span>
-            <span>Alerts</span>
+            <span className="max-w-full truncate">Chat</span>
           </NavLink>
 
           <NavLink
             to="/settings"
             onClick={() => triggerHaptic()}
             className={({ isActive }) =>
-              `flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
+              `flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] font-semibold transition ${
                 isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'
               }`
             }
           >
-            <UserCircle2 className="h-5 w-5" />
-            <span>Profile</span>
+            <UserCircle2 className="h-5 w-5 shrink-0" />
+            <span className="max-w-full truncate">Profile</span>
           </NavLink>
         </nav>
       </div>
