@@ -6,6 +6,9 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   server: {
     androidScheme: 'https',
+    // Google Password Manager will not save or fill passwords for localhost.
+    // This origin matches the website so those saved passwords work in the app.
+    hostname: 'scalixdesk.scalixweb.com',
     allowNavigation: ['scalixdesk.scalixweb.com'],
   },
   plugins: {

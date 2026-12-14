@@ -1,20 +1,31 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Layers, Lock, Mail, Moon, Sun } from 'lucide-react';
 import { authApi } from '../api/client';
+import { PasswordInput } from '../components/ui/PasswordInput';
 import { useAuthStore } from '../store/auth.store';
 import { resolveIsDark, useUIStore } from '../store/ui.store';
 import { getErrorMessage } from '../lib/api';
 
-function offerToSavePassword(): void {
-  const bridge = (window as Window & { ScalixAutofill?: { commit?: () => void } }).ScalixAutofill;
+type AutofillBridge = { request?: () => void; commit?: () => void };
+
+function autofillBridge(): AutofillBridge | undefined {
+  return (window as Window & { ScalixAutofill?: AutofillBridge }).ScalixAutofill;
+}
+
+function notifyAutofill(action: keyof AutofillBridge): void {
   try {
-    bridge?.commit?.();
+    autofillBridge()?.[action]?.();
   } catch {
-    // The save prompt is optional if the WebView bridge is unavailable.
+    // Google Password Manager is optional when the Android bridge is unavailable.
   }
 }
-import { PasswordInput } from '../components/ui/PasswordInput';
+
+function readField(id: string, fallback: string): string {
+  const element = document.getElementById(id);
+  if (element instanceof HTMLInputElement && element.value) return element.value;
+  return fallback;
+}
 
 export function LoginPage() {
   const user = useAuthStore((s) => s.user);
@@ -29,6 +40,21 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    const syncAutofill = () => {
+      const filledEmail = readField('username', '');
+      const filledPassword = readField('password', '');
+      if (filledEmail) setEmail(filledEmail);
+      if (filledPassword) setPassword(filledPassword);
+    };
+    const timer = window.setInterval(syncAutofill, 400);
+    document.addEventListener('focusout', syncAutofill);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('focusout', syncAutofill);
+    };
+  }, []);
+
   if (user) {
     return <Navigate to={from} replace />;
   }
@@ -38,8 +64,10 @@ export function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      const data = await authApi.login(email.trim(), password);
-      offerToSavePassword();
+      const emailValue = readField('username', email).trim();
+      const passwordValue = readField('password', password);
+      const data = await authApi.login(emailValue, passwordValue);
+      notifyAutofill('commit');
       window.setTimeout(() => {
         void setSessionAndPersist(data).then(() => navigate(from, { replace: true }));
       }, 400);
@@ -90,7 +118,7 @@ export function LoginPage() {
               <input
                 id="username"
                 name="username"
-                type="text"
+                type="email"
                 required
                 autoFocus
                 autoComplete="username"
@@ -101,6 +129,7 @@ export function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 onInput={(e) => setEmail(e.currentTarget.value)}
+                onFocus={() => notifyAutofill('request')}
                 placeholder="you@company.com"
                 className="glass-input w-full py-2.5 pr-3 pl-9 text-sm"
               />
@@ -119,6 +148,7 @@ export function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               onInput={(e) => setPassword(e.currentTarget.value)}
+              onFocus={() => notifyAutofill('request')}
               placeholder="••••••••"
               leftIcon={<Lock className="h-4 w-4" />}
               className="glass-input"

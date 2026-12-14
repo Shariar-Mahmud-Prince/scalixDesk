@@ -47,6 +47,10 @@ public class MainActivity extends BridgeActivity {
         storagePrefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         storagePrefs.registerOnSharedPreferenceChangeListener(authListener);
 
+        if (getBridge() != null) {
+            getBridge().setWebViewClient(new PasswordManagerWebViewClient(getBridge()));
+        }
+
         if (NotificationKeepAliveService.hasActiveSession(this)) {
             NotificationKeepAliveService.startIfLoggedIn(this);
         }
@@ -124,6 +128,9 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() == null || getBridge().getWebView() == null) return;
         WebView webView = getBridge().getWebView();
         webView.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+        if (webView.getParent() instanceof View parent) {
+            parent.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && webView != autofillWebView) {
             webView.addJavascriptInterface(new PasswordSaveBridge(), "ScalixAutofill");
             autofillWebView = webView;
@@ -132,11 +139,23 @@ public class MainActivity extends BridgeActivity {
 
     private final class PasswordSaveBridge {
         @JavascriptInterface
+        public void request() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+                WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                AutofillManager manager = getSystemService(AutofillManager.class);
+                if (webView != null && manager != null && manager.isEnabled()) {
+                    manager.requestAutofill(webView);
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void commit() {
             runOnUiThread(() -> {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
                 AutofillManager manager = getSystemService(AutofillManager.class);
-                if (manager != null) {
+                if (manager != null && manager.isEnabled()) {
                     manager.commit();
                 }
             });
