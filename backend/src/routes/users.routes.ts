@@ -202,11 +202,17 @@ router.delete(
 // Team Directory & Admin User Management (`/api/users`)
 // ============================================================================
 
-/** All authenticated users can list users: powers the team boards directory and assignee pickers. */
+/** All authenticated users can list users; salary fields are masked for non-admins (except self). */
 router.get(
   '/',
-  asyncHandler(async (_req, res) => {
-    res.json({ users: await listUsers() });
+  asyncHandler(async (req, res) => {
+    const actor = currentUser(req);
+    const all = await listUsers();
+    const users =
+      actor.role === Role.ADMIN
+        ? all
+        : all.map((u) => (u.id === actor.id ? u : { ...u, monthlySalary: null, salaryCurrency: undefined }));
+    res.json({ users });
   }),
 );
 
@@ -214,9 +220,14 @@ router.get(
   '/:id',
   validate({ params: idParam }),
   asyncHandler(async (req, res) => {
+    const actor = currentUser(req);
     const user = await getUserById(Number(req.params.id));
     if (!user) throw notFound('User not found');
-    res.json({ user });
+    const safeUser =
+      actor.role === Role.ADMIN || user.id === actor.id
+        ? user
+        : { ...user, monthlySalary: null, salaryCurrency: undefined };
+    res.json({ user: safeUser });
   }),
 );
 
@@ -237,6 +248,8 @@ router.post(
         department: body.department,
         designation: body.designation,
         avatarColor: body.avatarColor ?? AVATAR_COLORS[count % AVATAR_COLORS.length],
+        ...(body.monthlySalary !== undefined ? { monthlySalary: body.monthlySalary } : {}),
+        ...(body.salaryCurrency !== undefined ? { salaryCurrency: body.salaryCurrency } : {}),
       },
       select: userDetailSelect,
     });
@@ -276,6 +289,8 @@ router.patch(
       designation: body.designation,
       avatarColor: body.avatarColor,
       isActive: body.isActive,
+      ...(body.monthlySalary !== undefined ? { monthlySalary: body.monthlySalary } : {}),
+      ...(body.salaryCurrency !== undefined ? { salaryCurrency: body.salaryCurrency } : {}),
     };
     if (body.password) data.passwordHash = await bcrypt.hash(body.password, 12);
 

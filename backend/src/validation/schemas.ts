@@ -124,6 +124,8 @@ export const createUserSchema = z.object({
   department: optionalText(100),
   designation: optionalText(100),
   avatarColor: hexColor.optional(),
+  monthlySalary: z.union([z.coerce.number().finite().min(0).max(999_999_999.99), z.null()]).optional(),
+  salaryCurrency: z.enum(['BDT', 'USD', 'EUR', 'GBP', 'INR', 'CAD', 'AUD']).optional(),
   sendWelcomeEmail: z.boolean().optional(),
 });
 
@@ -136,6 +138,8 @@ export const updateUserSchema = z
     department: optionalText(100).optional(),
     designation: optionalText(100).optional(),
     avatarColor: hexColor.optional(),
+    monthlySalary: z.union([z.coerce.number().finite().min(0).max(999_999_999.99), z.null()]).optional(),
+    salaryCurrency: z.enum(['BDT', 'USD', 'EUR', 'GBP', 'INR', 'CAD', 'AUD']).optional(),
     isActive: z.boolean().optional(),
   })
   .refine((data) => Object.keys(data).length > 0, { message: 'No fields to update' });
@@ -377,6 +381,11 @@ export const updateSalaryEntrySchema = z
 export const generateSalarySheetSchema = z.object({
   payMonth: payMonthString,
   copyFromMonth: payMonthString.optional(),
+});
+
+export const updateMemberSalarySchema = z.object({
+  monthlySalary: z.union([moneyAmount, z.null()]),
+  salaryCurrency: z.enum(SUPPORTED_CURRENCIES).optional(),
 });
 
 export const createSalaryAdvanceSchema = z.object({

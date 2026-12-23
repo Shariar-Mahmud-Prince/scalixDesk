@@ -28,7 +28,8 @@ import { Modal } from '../components/ui/Modal';
 import { PasswordInput } from '../components/ui/PasswordInput';
 import { AppDropdown, AssigneePopup } from '../components/ui/Popups';
 import { PRIORITY_META, STATUS_META, TASK_STATUSES } from '../lib/format';
-import type { Role, TaskPriority, TaskStatus, UserDTO } from '../types';
+import { CURRENCY_META, SUPPORTED_CURRENCIES, formatMoney } from '../components/projects/financeHelpers';
+import type { Role, SupportedCurrency, TaskPriority, TaskStatus, UserDTO } from '../types';
 
 type AdminTab = 'users' | 'departments' | 'bulk' | 'system';
 
@@ -113,6 +114,8 @@ function UsersTab() {
   const [department, setDepartment] = useState('');
   const [designation, setDesignation] = useState('');
   const [avatarColor, setAvatarColor] = useState(AVATAR_PALETTE[0]);
+  const [monthlySalary, setMonthlySalary] = useState('');
+  const [salaryCurrency, setSalaryCurrency] = useState<SupportedCurrency>('BDT');
   const [sendWelcomeEmail, setSendWelcomeEmail] = useState(false);
 
   const selectedDeptObj = departments.find((d) => d.name === department);
@@ -126,6 +129,8 @@ function UsersTab() {
     setDepartment(departments[0]?.name ?? '');
     setDesignation('');
     setAvatarColor(AVATAR_PALETTE[users.length % AVATAR_PALETTE.length]);
+    setMonthlySalary('');
+    setSalaryCurrency('BDT');
     setSendWelcomeEmail(false);
     setModalOpen(true);
   };
@@ -139,6 +144,8 @@ function UsersTab() {
     setDepartment(u.department ?? '');
     setDesignation(u.designation ?? '');
     setAvatarColor(u.avatarColor);
+    setMonthlySalary(u.monthlySalary !== null && u.monthlySalary !== undefined ? String(u.monthlySalary) : '');
+    setSalaryCurrency((u.salaryCurrency as SupportedCurrency) || 'BDT');
     setModalOpen(true);
   };
 
@@ -182,6 +189,7 @@ function UsersTab() {
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    const parsedSalary = monthlySalary.trim() === '' ? null : Number(monthlySalary);
     if (editingUser) {
       updateMutation.mutate({
         id: editingUser.id,
@@ -193,6 +201,8 @@ function UsersTab() {
           department: department.trim() || null,
           designation: designation.trim() || null,
           avatarColor,
+          monthlySalary: parsedSalary,
+          salaryCurrency,
         },
       });
     } else {
@@ -204,6 +214,8 @@ function UsersTab() {
         department: department.trim() || null,
         designation: designation.trim() || null,
         avatarColor,
+        monthlySalary: parsedSalary,
+        salaryCurrency,
         sendWelcomeEmail,
       });
     }
@@ -248,6 +260,7 @@ function UsersTab() {
                 <th className="px-4 py-3">Member</th>
                 <th className="px-4 py-3">Department</th>
                 <th className="px-4 py-3">Designation</th>
+                <th className="px-4 py-3">Monthly Salary</th>
                 <th className="px-4 py-3">Role</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-right">Actions</th>
@@ -256,7 +269,7 @@ function UsersTab() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
               {isLoading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
                     Loading users...
                   </td>
                 </tr>
@@ -279,6 +292,11 @@ function UsersTab() {
                       </td>
                       <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{u.department || '—'}</td>
                       <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{u.designation || '—'}</td>
+                      <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-800 dark:text-slate-200">
+                        {u.monthlySalary !== null && u.monthlySalary !== undefined
+                          ? formatMoney(u.monthlySalary, u.salaryCurrency || 'BDT')
+                          : <span className="font-normal text-slate-400">Not set</span>}
+                      </td>
                       <td className="px-4 py-3">
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
@@ -446,6 +464,39 @@ function UsersTab() {
                   <option key={ds.id} value={ds.name} />
                 ))}
               </datalist>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Default Monthly Salary
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={monthlySalary}
+                onChange={(e) => setMonthlySalary(e.target.value)}
+                placeholder="e.g. 50000"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Salary Currency
+              </label>
+              <select
+                value={salaryCurrency}
+                onChange={(e) => setSalaryCurrency(e.target.value as SupportedCurrency)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              >
+                {SUPPORTED_CURRENCIES.map((c) => (
+                  <option key={c} value={c}>
+                    {CURRENCY_META[c].label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 

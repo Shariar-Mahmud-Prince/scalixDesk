@@ -320,6 +320,8 @@ export const usersApi = {
     department?: string | null;
     designation?: string | null;
     avatarColor?: string;
+    monthlySalary?: number | null;
+    salaryCurrency?: SupportedCurrency;
     sendWelcomeEmail?: boolean;
   }) => {
     const { data } = await api.post<{ user: UserDTO }>('/users', payload);
@@ -335,6 +337,8 @@ export const usersApi = {
       department?: string | null;
       designation?: string | null;
       avatarColor?: string;
+      monthlySalary?: number | null;
+      salaryCurrency?: SupportedCurrency;
       isActive?: boolean;
     },
   ) => {
@@ -644,6 +648,17 @@ export const projectsApi = {
   },
   deleteSalaryAdvance: async (projectId: number, advanceId: number) => {
     await api.delete(`/projects/${projectId}/finance/advances/${advanceId}`);
+  },
+  updateMemberSalary: async (
+    projectId: number,
+    userId: number,
+    payload: { monthlySalary: number | null; salaryCurrency?: SupportedCurrency },
+  ) => {
+    const { data } = await api.patch<{ userId: number; monthlySalary: number | null; salaryCurrency: string }>(
+      `/projects/${projectId}/finance/member-salary/${userId}`,
+      payload,
+    );
+    return data;
   },
 };
 

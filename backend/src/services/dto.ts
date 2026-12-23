@@ -40,6 +40,8 @@ export interface UserSummary {
 export interface UserDTO extends UserSummary {
   phone: string | null;
   bio: string | null;
+  monthlySalary?: number | null;
+  salaryCurrency?: string;
   preferences: UserPreferences;
   createdAt: string;
   updatedAt: string;
@@ -47,6 +49,8 @@ export interface UserDTO extends UserSummary {
 
 export const userDetailSelect = {
   ...userAuthSelect,
+  monthlySalary: true,
+  salaryCurrency: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.UserSelect;
@@ -74,6 +78,8 @@ export function toAuthUser(user: UserAuthRow): AuthUser {
 export function toUserDTO(user: UserDetailRow): UserDTO {
   return {
     ...toAuthUser(user),
+    monthlySalary: user.monthlySalary !== null && user.monthlySalary !== undefined ? Number(user.monthlySalary.toString()) : null,
+    salaryCurrency: user.salaryCurrency,
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
   };

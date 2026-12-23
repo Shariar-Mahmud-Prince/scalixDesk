@@ -131,6 +131,8 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
   const [salNotes, setSalNotes] = useState('');
 
   const [payslipEntry, setPayslipEntry] = useState<ProjectSalaryEntryDTO | null>(null);
+  const [teamSalariesOpen, setTeamSalariesOpen] = useState(false);
+  const [memberSalaryDrafts, setMemberSalaryDrafts] = useState<Record<number, string>>({});
 
   // Salary Advances state & modal
   const [advanceStatusFilter, setAdvanceStatusFilter] = useState<'ALL' | SalaryAdvanceStatus>('ALL');
@@ -334,6 +336,20 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
       pushToast('success', 'Salary advance deleted');
     },
     onError: (err) => pushToast('error', getErrorMessage(err, 'Failed to delete salary advance')),
+  });
+
+  const updateMemberSalaryMutation = useMutation({
+    mutationFn: ({ userId, monthlySalary }: { userId: number; monthlySalary: number | null }) =>
+      projectsApi.updateMemberSalary(project.id, userId, {
+        monthlySalary,
+        salaryCurrency: (financeQuery.data?.currency as SupportedCurrency) || 'BDT',
+      }),
+    onSuccess: () => {
+      invalidateFinance();
+      void queryClient.invalidateQueries({ queryKey: ['users'] });
+      pushToast('success', 'Member monthly salary updated');
+    },
+    onError: (err) => pushToast('error', getErrorMessage(err, 'Failed to update member salary')),
   });
 
   const openNewAdvance = (preset?: { userId?: number | null; payeeName?: string; payMonth?: string }) => {
@@ -864,6 +880,23 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
                   <ChevronRight className="h-3.5 w-3.5" />
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const initial: Record<number, string> = {};
+                  for (const ms of data.memberSalaries ?? []) {
+                    initial[ms.user.id] = ms.monthlySalary !== null ? String(ms.monthlySalary) : '';
+                  }
+                  setMemberSalaryDrafts(initial);
+                  setTeamSalariesOpen(true);
+                }}
+                title="View or set each project member's default monthly salary"
+                className="glass-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold"
+              >
+                <Banknote className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                Team Salaries
+              </button>
 
               <button
                 type="button"
@@ -1648,6 +1681,10 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
                 if (found) {
                   setSalName(found.name);
                   setSalRole(found.designation || found.department || '');
+                  const profile = (data.memberSalaries ?? []).find((ms) => ms.user.id === found.id);
+                  if (profile?.monthlySalary !== null && profile?.monthlySalary !== undefined) {
+                    setSalBase(String(profile.monthlySalary));
+                  }
                 }
               }}
               className="glass-input w-full px-3 py-2 text-xs"
@@ -2063,6 +2100,76 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Team Base Salaries Modal */}
+      <Modal
+        open={teamSalariesOpen}
+        onClose={() => setTeamSalariesOpen(false)}
+        title={`Team Monthly Salaries — ${project.name}`}
+        subtitle="Saved monthly salaries automatically pre-fill when generating or adding to monthly salary sheets."
+        size="lg"
+      >
+        <div className="space-y-2.5">
+          {(data.memberSalaries ?? []).length === 0 ? (
+            <p className="py-6 text-center text-xs text-slate-400">No project members found.</p>
+          ) : (
+            (data.memberSalaries ?? []).map((ms) => {
+              const draft = memberSalaryDrafts[ms.user.id] ?? (ms.monthlySalary !== null ? String(ms.monthlySalary) : '');
+              const currentStr = ms.monthlySalary !== null ? String(ms.monthlySalary) : '';
+              const changed = draft.trim() !== currentStr;
+              return (
+                <div
+                  key={ms.user.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/60"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Avatar
+                      name={ms.user.name}
+                      color={ms.user.avatarColor}
+                      avatarUrl={ms.user.avatarUrl}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">{ms.user.name}</p>
+                      <p className="truncate text-[11px] text-slate-500">
+                        {ms.user.designation || ms.user.department || ms.user.role}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-400">{currency}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      aria-label={`Monthly salary for ${ms.user.name}`}
+                      value={draft}
+                      placeholder="Not set"
+                      onChange={(e) =>
+                        setMemberSalaryDrafts((prev) => ({ ...prev, [ms.user.id]: e.target.value }))
+                      }
+                      className="glass-input h-8 w-32 px-2.5 text-right text-xs font-semibold"
+                    />
+                    <button
+                      type="button"
+                      disabled={!changed || updateMemberSalaryMutation.isPending}
+                      onClick={() =>
+                        updateMemberSalaryMutation.mutate({
+                          userId: ms.user.id,
+                          monthlySalary: draft.trim() === '' ? null : Number(draft),
+                        })
+                      }
+                      className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-40"
+                    >
+                      Save
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
       </Modal>
     </div>
   );

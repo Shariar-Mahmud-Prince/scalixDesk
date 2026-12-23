@@ -109,9 +109,11 @@ model User {
   designation  String?  @db.VarChar(100)
   avatarColor  String   @default("#4f46e5") @map("avatar_color") @db.VarChar(16)
   avatarUrl    String?  @map("avatar_url") @db.VarChar(500)
-  phone        String?  @db.VarChar(40)
-  bio          String?  @db.VarChar(500)
-  preferences  Json?
+  phone          String?  @db.VarChar(40)
+  bio            String?  @db.VarChar(500)
+  monthlySalary  Decimal? @map("monthly_salary") @db.Decimal(12, 2)
+  salaryCurrency String   @default("BDT") @map("salary_currency") @db.VarChar(8)
+  preferences    Json?
   isActive     Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")

@@ -49,6 +49,8 @@ export interface AuthUser extends UserSummary {
 }
 
 export interface UserDTO extends AuthUser {
+  monthlySalary?: number | null;
+  salaryCurrency?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -339,6 +341,12 @@ export interface FinanceSummaryDTO {
   budgetUtilizationPct: number | null;
 }
 
+export interface MemberSalaryProfileDTO {
+  user: UserSummary;
+  monthlySalary: number | null;
+  salaryCurrency: string;
+}
+
 export interface ProjectFinanceOverviewDTO {
   currency: string;
   budget: number | null;
@@ -350,6 +358,7 @@ export interface ProjectFinanceOverviewDTO {
   entries: ProjectFinanceEntryDTO[];
   salaries: ProjectSalaryEntryDTO[];
   advances: ProjectSalaryAdvanceDTO[];
+  memberSalaries?: MemberSalaryProfileDTO[];
   availableMonths: string[];
 }
 

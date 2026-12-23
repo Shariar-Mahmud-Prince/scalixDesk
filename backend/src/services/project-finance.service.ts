@@ -90,6 +90,12 @@ export interface FinanceSummaryDTO {
   budgetUtilizationPct: number | null;
 }
 
+export interface MemberSalaryProfileDTO {
+  user: UserSummary;
+  monthlySalary: number | null;
+  salaryCurrency: string;
+}
+
 export interface ProjectFinanceOverviewDTO {
   currency: string;
   budget: number | null;
@@ -101,6 +107,7 @@ export interface ProjectFinanceOverviewDTO {
   entries: ProjectFinanceEntryDTO[];
   salaries: ProjectSalaryEntryDTO[];
   advances: ProjectSalaryAdvanceDTO[];
+  memberSalaries: MemberSalaryProfileDTO[];
   availableMonths: string[];
 }
 
@@ -275,7 +282,15 @@ export async function getProjectFinanceOverview(
   const [project, allEntries, allSalaries, allAdvances, workLogs] = await Promise.all([
     prisma.project.findUniqueOrThrow({
       where: { id: projectId },
-      select: { currency: true, budget: true },
+      select: {
+        currency: true,
+        budget: true,
+        createdBy: { select: { ...userSummarySelect, monthlySalary: true, salaryCurrency: true } },
+        members: {
+          include: { user: { select: { ...userSummarySelect, monthlySalary: true, salaryCurrency: true } } },
+          orderBy: [{ role: 'asc' }, { addedAt: 'asc' }],
+        },
+      },
     }),
     prisma.projectFinanceEntry.findMany({
       where: { projectId },
@@ -441,6 +456,21 @@ export async function getProjectFinanceOverview(
       return toSalaryEntryDTO(s, s.userId ? hoursByUser.get(s.userId) ?? 0 : 0, advSum);
     }),
     advances: allAdvances.map(toSalaryAdvanceDTO),
+    memberSalaries: (() => {
+      const seen = new Map<number, MemberSalaryProfileDTO>();
+      const push = (u: typeof project.createdBy) => {
+        if (seen.has(u.id)) return;
+        const { monthlySalary, salaryCurrency, ...summaryUser } = u;
+        seen.set(u.id, {
+          user: summaryUser,
+          monthlySalary: monthlySalary !== null ? dec(monthlySalary) : null,
+          salaryCurrency,
+        });
+      };
+      push(project.createdBy);
+      for (const m of project.members) push(m.user);
+      return [...seen.values()];
+    })(),
     availableMonths: [...monthSet].sort().reverse(),
   };
 }

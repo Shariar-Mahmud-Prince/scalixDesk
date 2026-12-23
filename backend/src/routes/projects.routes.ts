@@ -23,6 +23,7 @@ import {
   projectSheetParams,
   projectSheetRevisionParams,
   updateFinanceEntrySchema,
+  updateMemberSalarySchema,
   updateMemberSchema,
   updateProjectFinanceSettingsSchema,
   updateProjectSchema,
@@ -917,12 +918,15 @@ router.post(
         createdCount += 1;
       }
     } else {
-      const uniqueMembers = new Map<number, { id: number; name: string; designation: string | null }>();
-      uniqueMembers.set(project.createdBy.id, project.createdBy);
-      for (const m of project.members) uniqueMembers.set(m.user.id, m.user);
+      const uniqueIds = new Set<number>([project.createdBy.id, ...project.members.map((m) => m.user.id)]);
+      const memberRows = await prisma.user.findMany({
+        where: { id: { in: [...uniqueIds] } },
+        select: { id: true, name: true, designation: true, monthlySalary: true },
+      });
 
-      for (const member of uniqueMembers.values()) {
+      for (const member of memberRows) {
         if (existingUserIds.has(member.id)) continue;
+        const base = member.monthlySalary !== null ? Number(member.monthlySalary.toString()) : 0;
         await prisma.projectSalaryEntry.create({
           data: {
             projectId,
@@ -930,11 +934,11 @@ router.post(
             userId: member.id,
             payeeName: member.name,
             payeeRole: member.designation,
-            baseSalary: 0,
+            baseSalary: base,
             bonus: 0,
             allowance: 0,
             deductions: 0,
-            netPay: 0,
+            netPay: base,
             status: SalaryStatus.DRAFT,
             createdById: user.id,
           },
@@ -1113,6 +1117,43 @@ router.delete(
     await prisma.projectSalaryAdvance.delete({ where: { id: advanceId } });
     realtime.emit('projects.changed', { projectId, actorId: user.id });
     res.status(204).end();
+  }),
+);
+
+// Set a project member's default monthly salary (Admin or Project Owner only)
+router.patch(
+  '/:id/finance/member-salary/:userId',
+  validate({ params: projectMemberParams, body: updateMemberSalarySchema }),
+  asyncHandler(async (req, res) => {
+    const actor = currentUser(req);
+    const projectId = Number(req.params.id);
+    const targetUserId = Number(req.params.userId);
+    const { project, myRole } = await requireProjectAccess(projectId, actor);
+    if (!canManageProjectFinance(actor, project, myRole)) {
+      throw forbidden('Only project owners and administrators can set member salaries');
+    }
+
+    const isProjectMember =
+      project.createdById === targetUserId || project.members.some((m) => m.userId === targetUserId);
+    if (!isProjectMember) throw notFound('User is not a member of this project');
+
+    const body = req.body as z.infer<typeof updateMemberSalarySchema>;
+    const updated = await prisma.user.update({
+      where: { id: targetUserId },
+      data: {
+        monthlySalary: body.monthlySalary,
+        ...(body.salaryCurrency !== undefined ? { salaryCurrency: body.salaryCurrency } : {}),
+      },
+      select: { id: true, monthlySalary: true, salaryCurrency: true },
+    });
+
+    await invalidate.users([targetUserId]);
+    realtime.emit('projects.changed', { projectId, actorId: actor.id });
+    res.json({
+      userId: updated.id,
+      monthlySalary: updated.monthlySalary !== null ? Number(updated.monthlySalary.toString()) : null,
+      salaryCurrency: updated.salaryCurrency,
+    });
   }),
 );
 
