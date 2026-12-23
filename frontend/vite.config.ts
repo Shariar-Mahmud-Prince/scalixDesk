@@ -3,7 +3,7 @@ import path from 'node:path';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { vendorChunk } from './build/vendorChunks';
+import { vendorChunk } from './config/vendorChunks';
 
 const hasGoogleServicesJson = fs.existsSync(path.resolve(__dirname, 'android', 'app', 'google-services.json'));
 

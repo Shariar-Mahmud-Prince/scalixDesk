@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { vendorChunk } from '../../build/vendorChunks';
+import { vendorChunk } from '../../config/vendorChunks';
 
 describe('production vendor chunk classification', () => {
   it('does not classify dnd-kit as React because its pnpm peer directory contains react-dom', () => {
