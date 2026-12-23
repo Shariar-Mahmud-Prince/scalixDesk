@@ -7,6 +7,7 @@ import {
   ProjectMemberRole,
   ProjectStatus,
   Role,
+  SalaryAdvanceStatus,
   SalaryStatus,
   TaskPriority,
   TaskStatus,
@@ -40,6 +41,10 @@ export const projectFinanceEntryParams = z.object({
 export const projectSalaryEntryParams = z.object({
   id: z.coerce.number().int().positive(),
   salaryId: z.coerce.number().int().positive(),
+});
+export const projectSalaryAdvanceParams = z.object({
+  id: z.coerce.number().int().positive(),
+  advanceId: z.coerce.number().int().positive(),
 });
 export const taskSubtaskParams = z.object({
   id: z.coerce.number().int().positive(),
@@ -373,6 +378,31 @@ export const generateSalarySheetSchema = z.object({
   payMonth: payMonthString,
   copyFromMonth: payMonthString.optional(),
 });
+
+export const createSalaryAdvanceSchema = z.object({
+  userId: z.number().int().positive().nullable().optional(),
+  payeeName: trimmed(1, 120),
+  payMonth: payMonthString,
+  advanceDate: isoDateString,
+  amount: positiveMoneyAmount,
+  paymentMethod: z.nativeEnum(PaymentMethod).default(PaymentMethod.BANK_TRANSFER),
+  reference: optionalText(120),
+  reason: optionalText(500),
+});
+
+export const updateSalaryAdvanceSchema = z
+  .object({
+    userId: z.number().int().positive().nullable().optional(),
+    payeeName: trimmed(1, 120).optional(),
+    payMonth: payMonthString.optional(),
+    advanceDate: isoDateString.optional(),
+    amount: positiveMoneyAmount.optional(),
+    paymentMethod: z.nativeEnum(PaymentMethod).optional(),
+    reference: optionalText(120).optional(),
+    reason: optionalText(500).optional(),
+    status: z.nativeEnum(SalaryAdvanceStatus).optional(),
+  })
+  .refine((d) => Object.values(d).some((v) => v !== undefined), { message: 'No fields to update' });
 
 // ---------------------------------------------------------------------------
 // Tasks

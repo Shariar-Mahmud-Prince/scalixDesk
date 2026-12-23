@@ -10,12 +10,14 @@ import {
   createFinanceEntrySchema,
   createProjectSchema,
   createProjectSheetSchema,
+  createSalaryAdvanceSchema,
   createSalaryEntrySchema,
   createSheetCommentSchema,
   generateSalarySheetSchema,
   idParam,
   projectFinanceEntryParams,
   projectMemberParams,
+  projectSalaryAdvanceParams,
   projectSalaryEntryParams,
   projectSheetCommentParams,
   projectSheetParams,
@@ -25,6 +27,7 @@ import {
   updateProjectFinanceSettingsSchema,
   updateProjectSchema,
   updateProjectSheetSchema,
+  updateSalaryAdvanceSchema,
   updateSalaryEntrySchema,
 } from '../validation/schemas';
 import { badRequest, conflict, forbidden, notFound } from '../utils/errors';
@@ -34,8 +37,11 @@ import {
   computeNetPay,
   financeEntryInclude,
   getProjectFinanceOverview,
+  salaryAdvanceInclude,
   salaryEntryInclude,
+  settleAdvancesForSalary,
   toFinanceEntryDTO,
+  toSalaryAdvanceDTO,
   toSalaryEntryDTO,
 } from '../services/project-finance.service';
 import {
@@ -852,6 +858,10 @@ router.post(
       include: salaryEntryInclude,
     });
 
+    if (created.status === SalaryStatus.PAID) {
+      await settleAdvancesForSalary(projectId, created);
+    }
+
     realtime.emit('projects.changed', { projectId, actorId: user.id });
     res.status(201).json({ salary: toSalaryEntryDTO(created) });
   }),
@@ -984,6 +994,10 @@ router.patch(
       include: salaryEntryInclude,
     });
 
+    if (updated.status === SalaryStatus.PAID) {
+      await settleAdvancesForSalary(projectId, updated);
+    }
+
     realtime.emit('projects.changed', { projectId, actorId: user.id });
     res.json({ salary: toSalaryEntryDTO(updated) });
   }),
@@ -1005,6 +1019,98 @@ router.delete(
     if (!existing) throw notFound('Salary entry not found');
 
     await prisma.projectSalaryEntry.delete({ where: { id: salaryId } });
+    realtime.emit('projects.changed', { projectId, actorId: user.id });
+    res.status(204).end();
+  }),
+);
+
+// Salary Advances (pre-payday disbursements settled on payday)
+router.post(
+  '/:id/finance/advances',
+  validate({ params: idParam, body: createSalaryAdvanceSchema }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+    if (!canManageProjectFinance(user, project, myRole)) {
+      throw forbidden('Only project owners and administrators can record salary advances');
+    }
+
+    const body = req.body as z.infer<typeof createSalaryAdvanceSchema>;
+    const created = await prisma.projectSalaryAdvance.create({
+      data: {
+        projectId,
+        userId: body.userId ?? null,
+        payeeName: body.payeeName,
+        payMonth: body.payMonth,
+        advanceDate: body.advanceDate,
+        amount: body.amount,
+        paymentMethod: body.paymentMethod,
+        reference: body.reference ?? null,
+        reason: body.reason ?? null,
+        createdById: user.id,
+      },
+      include: salaryAdvanceInclude,
+    });
+
+    realtime.emit('projects.changed', { projectId, actorId: user.id });
+    res.status(201).json({ advance: toSalaryAdvanceDTO(created) });
+  }),
+);
+
+router.patch(
+  '/:id/finance/advances/:advanceId',
+  validate({ params: projectSalaryAdvanceParams, body: updateSalaryAdvanceSchema }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const advanceId = Number(req.params.advanceId);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+    if (!canManageProjectFinance(user, project, myRole)) {
+      throw forbidden('Only project owners and administrators can update salary advances');
+    }
+
+    const existing = await prisma.projectSalaryAdvance.findFirst({ where: { id: advanceId, projectId } });
+    if (!existing) throw notFound('Salary advance not found');
+
+    const body = req.body as z.infer<typeof updateSalaryAdvanceSchema>;
+    const updated = await prisma.projectSalaryAdvance.update({
+      where: { id: advanceId },
+      data: {
+        ...(body.userId !== undefined ? { userId: body.userId } : {}),
+        ...(body.payeeName !== undefined ? { payeeName: body.payeeName } : {}),
+        ...(body.payMonth !== undefined ? { payMonth: body.payMonth } : {}),
+        ...(body.advanceDate !== undefined ? { advanceDate: body.advanceDate } : {}),
+        ...(body.amount !== undefined ? { amount: body.amount } : {}),
+        ...(body.paymentMethod !== undefined ? { paymentMethod: body.paymentMethod } : {}),
+        ...(body.reference !== undefined ? { reference: body.reference } : {}),
+        ...(body.reason !== undefined ? { reason: body.reason } : {}),
+        ...(body.status !== undefined ? { status: body.status } : {}),
+      },
+      include: salaryAdvanceInclude,
+    });
+
+    realtime.emit('projects.changed', { projectId, actorId: user.id });
+    res.json({ advance: toSalaryAdvanceDTO(updated) });
+  }),
+);
+
+router.delete(
+  '/:id/finance/advances/:advanceId',
+  validate({ params: projectSalaryAdvanceParams }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const advanceId = Number(req.params.advanceId);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+    if (!canManageProjectFinance(user, project, myRole)) {
+      throw forbidden('Only project owners and administrators can delete salary advances');
+    }
+
+    const existing = await prisma.projectSalaryAdvance.findFirst({ where: { id: advanceId, projectId }, select: { id: true } });
+    if (!existing) throw notFound('Salary advance not found');
+
+    await prisma.projectSalaryAdvance.delete({ where: { id: advanceId } });
     realtime.emit('projects.changed', { projectId, actorId: user.id });
     res.status(204).end();
   }),

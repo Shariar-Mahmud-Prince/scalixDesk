@@ -28,12 +28,14 @@ import type {
   ProjectHoursSummaryDTO,
   ProjectListItem,
   ProjectMemberRole,
+  ProjectSalaryAdvanceDTO,
   ProjectSalaryEntryDTO,
   ProjectSheetCommentDTO,
   ProjectSheetDTO,
   ProjectSheetRevisionDTO,
   ProjectStatus,
   Role,
+  SalaryAdvanceStatus,
   SalaryStatus,
   SecretCategory,
   SecretItemDTO,
@@ -599,6 +601,49 @@ export const projectsApi = {
   },
   deleteSalaryEntry: async (projectId: number, salaryId: number) => {
     await api.delete(`/projects/${projectId}/finance/salaries/${salaryId}`);
+  },
+  createSalaryAdvance: async (
+    projectId: number,
+    payload: {
+      userId?: number | null;
+      payeeName: string;
+      payMonth: string;
+      advanceDate: string;
+      amount: number;
+      paymentMethod?: PaymentMethod;
+      reference?: string | null;
+      reason?: string | null;
+    },
+  ) => {
+    const { data } = await api.post<{ advance: ProjectSalaryAdvanceDTO }>(
+      `/projects/${projectId}/finance/advances`,
+      payload,
+    );
+    return data.advance;
+  },
+  updateSalaryAdvance: async (
+    projectId: number,
+    advanceId: number,
+    payload: Partial<{
+      userId: number | null;
+      payeeName: string;
+      payMonth: string;
+      advanceDate: string;
+      amount: number;
+      paymentMethod: PaymentMethod;
+      reference: string | null;
+      reason: string | null;
+      status: SalaryAdvanceStatus;
+    }>,
+  ) => {
+    const { data } = await api.patch<{ advance: ProjectSalaryAdvanceDTO }>(
+      `/projects/${projectId}/finance/advances/${advanceId}`,
+      payload,
+    );
+    return data.advance;
+  },
+  deleteSalaryAdvance: async (projectId: number, advanceId: number) => {
+    await api.delete(`/projects/${projectId}/finance/advances/${advanceId}`);
   },
 };
 

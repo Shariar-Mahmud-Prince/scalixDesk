@@ -93,6 +93,12 @@ enum SalaryStatus {
   PAID
 }
 
+enum SalaryAdvanceStatus {
+  OUTSTANDING
+  DEDUCTED
+  REPAID
+}
+
 model User {
   id           Int      @id @default(autoincrement())
   name         String   @db.VarChar(120)
@@ -133,6 +139,8 @@ model User {
   salaryEntries       ProjectSalaryEntry[]   @relation("SalaryPayee")
   createdSalaries     ProjectSalaryEntry[]   @relation("SalaryCreator")
   approvedSalaries    ProjectSalaryEntry[]   @relation("SalaryApprover")
+  salaryAdvances      ProjectSalaryAdvance[] @relation("SalaryAdvancePayee")
+  createdAdvances     ProjectSalaryAdvance[] @relation("SalaryAdvanceCreator")
 
   @@index([department])
   @@index([isActive])
@@ -158,6 +166,7 @@ model Project {
   labels         TaskLabel[]
   financeEntries ProjectFinanceEntry[]
   salaryEntries  ProjectSalaryEntry[]
+  salaryAdvances ProjectSalaryAdvance[]
 
   @@index([createdById])
   @@index([status])
@@ -614,12 +623,41 @@ model ProjectSalaryEntry {
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @updatedAt @map("updated_at")
 
-  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user       User?   @relation("SalaryPayee", fields: [userId], references: [id], onDelete: SetNull)
-  createdBy  User?   @relation("SalaryCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  approvedBy User?   @relation("SalaryApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  project    Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user       User?                  @relation("SalaryPayee", fields: [userId], references: [id], onDelete: SetNull)
+  createdBy  User?                  @relation("SalaryCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedBy User?                  @relation("SalaryApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  advances   ProjectSalaryAdvance[]
 
   @@index([projectId, payMonth])
   @@index([userId])
   @@map("project_salary_entries")
+}
+
+model ProjectSalaryAdvance {
+  id            Int                 @id @default(autoincrement())
+  projectId     Int                 @map("project_id")
+  userId        Int?                @map("user_id")
+  payeeName     String              @map("payee_name") @db.VarChar(120)
+  payMonth      String              @map("pay_month") @db.VarChar(7)
+  advanceDate   String              @map("advance_date") @db.VarChar(10)
+  amount        Decimal             @db.Decimal(12, 2)
+  paymentMethod PaymentMethod       @default(BANK_TRANSFER) @map("payment_method")
+  reference     String?             @db.VarChar(120)
+  reason        String?             @db.VarChar(500)
+  status        SalaryAdvanceStatus @default(OUTSTANDING)
+  salaryEntryId Int?                @map("salary_entry_id")
+  createdById   Int?                @map("created_by_id")
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
+
+  project     Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user        User?               @relation("SalaryAdvancePayee", fields: [userId], references: [id], onDelete: SetNull)
+  salaryEntry ProjectSalaryEntry? @relation(fields: [salaryEntryId], references: [id], onDelete: SetNull)
+  createdBy   User?               @relation("SalaryAdvanceCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([projectId, payMonth])
+  @@index([userId])
+  @@index([salaryEntryId])
+  @@map("project_salary_advances")
 }

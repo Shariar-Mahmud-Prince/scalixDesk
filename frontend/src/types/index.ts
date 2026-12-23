@@ -258,6 +258,7 @@ export type FinanceEntryType = 'INCOME' | 'EXPENSE';
 export type FinanceEntryStatus = 'PAID' | 'PENDING' | 'CANCELLED';
 export type PaymentMethod = 'BANK_TRANSFER' | 'CASH' | 'CARD' | 'MOBILE_BANKING' | 'PAYPAL' | 'WISE' | 'OTHER';
 export type SalaryStatus = 'DRAFT' | 'APPROVED' | 'PAID';
+export type SalaryAdvanceStatus = 'OUTSTANDING' | 'DEDUCTED' | 'REPAID';
 export type SupportedCurrency = 'BDT' | 'USD' | 'EUR' | 'GBP' | 'INR' | 'CAD' | 'AUD';
 
 export interface ProjectFinanceEntryDTO {
@@ -289,6 +290,8 @@ export interface ProjectSalaryEntryDTO {
   allowance: number;
   deductions: number;
   netPay: number;
+  advanceTaken: number;
+  balancePayable: number;
   loggedHours: number;
   status: SalaryStatus;
   paymentMethod: PaymentMethod;
@@ -302,6 +305,25 @@ export interface ProjectSalaryEntryDTO {
   updatedAt: string;
 }
 
+export interface ProjectSalaryAdvanceDTO {
+  id: number;
+  projectId: number;
+  userId: number | null;
+  payeeName: string;
+  payMonth: string;
+  advanceDate: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  reference: string | null;
+  reason: string | null;
+  status: SalaryAdvanceStatus;
+  salaryEntryId: number | null;
+  user: UserSummary | null;
+  createdBy: UserSummary | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface FinanceSummaryDTO {
   totalIncomePaid: number;
   totalIncomePending: number;
@@ -309,6 +331,7 @@ export interface FinanceSummaryDTO {
   totalExpensePending: number;
   totalPayrollPaid: number;
   totalPayrollCommitted: number;
+  totalAdvancesOutstanding: number;
   totalOutflowPaid: number;
   netProfit: number;
   profitMarginPct: number | null;
@@ -326,6 +349,7 @@ export interface ProjectFinanceOverviewDTO {
   monthlyTrend: Array<{ month: string; income: number; expenses: number; payroll: number; net: number }>;
   entries: ProjectFinanceEntryDTO[];
   salaries: ProjectSalaryEntryDTO[];
+  advances: ProjectSalaryAdvanceDTO[];
   availableMonths: string[];
 }
 

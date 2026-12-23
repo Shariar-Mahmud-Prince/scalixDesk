@@ -5,6 +5,7 @@ import {
   Prisma,
   ProjectMemberRole,
   Role,
+  SalaryAdvanceStatus,
   SalaryStatus,
 } from '@prisma/client';
 import { prisma } from '../lib/prisma';
@@ -40,6 +41,8 @@ export interface ProjectSalaryEntryDTO {
   allowance: number;
   deductions: number;
   netPay: number;
+  advanceTaken: number;
+  balancePayable: number;
   loggedHours: number;
   status: SalaryStatus;
   paymentMethod: PaymentMethod;
@@ -53,6 +56,25 @@ export interface ProjectSalaryEntryDTO {
   updatedAt: string;
 }
 
+export interface ProjectSalaryAdvanceDTO {
+  id: number;
+  projectId: number;
+  userId: number | null;
+  payeeName: string;
+  payMonth: string;
+  advanceDate: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  reference: string | null;
+  reason: string | null;
+  status: SalaryAdvanceStatus;
+  salaryEntryId: number | null;
+  user: UserSummary | null;
+  createdBy: UserSummary | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface FinanceSummaryDTO {
   totalIncomePaid: number;
   totalIncomePending: number;
@@ -60,6 +82,7 @@ export interface FinanceSummaryDTO {
   totalExpensePending: number;
   totalPayrollPaid: number;
   totalPayrollCommitted: number;
+  totalAdvancesOutstanding: number;
   totalOutflowPaid: number;
   netProfit: number;
   profitMarginPct: number | null;
@@ -77,6 +100,7 @@ export interface ProjectFinanceOverviewDTO {
   monthlyTrend: Array<{ month: string; income: number; expenses: number; payroll: number; net: number }>;
   entries: ProjectFinanceEntryDTO[];
   salaries: ProjectSalaryEntryDTO[];
+  advances: ProjectSalaryAdvanceDTO[];
   availableMonths: string[];
 }
 
@@ -115,8 +139,14 @@ export const salaryEntryInclude = {
   approvedBy: { select: userSummarySelect },
 } satisfies Prisma.ProjectSalaryEntryInclude;
 
+export const salaryAdvanceInclude = {
+  user: { select: userSummarySelect },
+  createdBy: { select: userSummarySelect },
+} satisfies Prisma.ProjectSalaryAdvanceInclude;
+
 type FinanceRow = Prisma.ProjectFinanceEntryGetPayload<{ include: typeof financeEntryInclude }>;
 type SalaryRow = Prisma.ProjectSalaryEntryGetPayload<{ include: typeof salaryEntryInclude }>;
+type AdvanceRow = Prisma.ProjectSalaryAdvanceGetPayload<{ include: typeof salaryAdvanceInclude }>;
 
 export function toFinanceEntryDTO(row: FinanceRow): ProjectFinanceEntryDTO {
   return {
@@ -137,7 +167,9 @@ export function toFinanceEntryDTO(row: FinanceRow): ProjectFinanceEntryDTO {
   };
 }
 
-export function toSalaryEntryDTO(row: SalaryRow, loggedHours = 0): ProjectSalaryEntryDTO {
+export function toSalaryEntryDTO(row: SalaryRow, loggedHours = 0, advanceTaken = 0): ProjectSalaryEntryDTO {
+  const netPay = dec(row.netPay);
+  const cleanAdvance = roundMoney(Math.max(0, advanceTaken));
   return {
     id: row.id,
     projectId: row.projectId,
@@ -149,7 +181,9 @@ export function toSalaryEntryDTO(row: SalaryRow, loggedHours = 0): ProjectSalary
     bonus: dec(row.bonus),
     allowance: dec(row.allowance),
     deductions: dec(row.deductions),
-    netPay: dec(row.netPay),
+    netPay,
+    advanceTaken: cleanAdvance,
+    balancePayable: roundMoney(Math.max(0, netPay - cleanAdvance)),
     loggedHours: roundMoney(loggedHours),
     status: row.status,
     paymentMethod: row.paymentMethod,
@@ -162,6 +196,53 @@ export function toSalaryEntryDTO(row: SalaryRow, loggedHours = 0): ProjectSalary
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+export function toSalaryAdvanceDTO(row: AdvanceRow): ProjectSalaryAdvanceDTO {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    userId: row.userId,
+    payeeName: row.payeeName,
+    payMonth: row.payMonth,
+    advanceDate: row.advanceDate,
+    amount: dec(row.amount),
+    paymentMethod: row.paymentMethod,
+    reference: row.reference,
+    reason: row.reason,
+    status: row.status,
+    salaryEntryId: row.salaryEntryId,
+    user: row.user,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export function advanceMatchesPayee(
+  advance: { userId: number | null; payeeName: string },
+  salary: { userId: number | null; payeeName: string },
+): boolean {
+  if (advance.userId && salary.userId) return advance.userId === salary.userId;
+  return advance.payeeName.trim().toLowerCase() === salary.payeeName.trim().toLowerCase();
+}
+
+/** When a salary row is paid, settle any matching OUTSTANDING advances for that pay month. */
+export async function settleAdvancesForSalary(
+  projectId: number,
+  salary: { id: number; payMonth: string; userId: number | null; payeeName: string },
+): Promise<number> {
+  const candidates = await prisma.projectSalaryAdvance.findMany({
+    where: { projectId, payMonth: salary.payMonth, status: SalaryAdvanceStatus.OUTSTANDING },
+    select: { id: true, userId: true, payeeName: true },
+  });
+  const matchingIds = candidates.filter((a) => advanceMatchesPayee(a, salary)).map((a) => a.id);
+  if (matchingIds.length === 0) return 0;
+  await prisma.projectSalaryAdvance.updateMany({
+    where: { id: { in: matchingIds } },
+    data: { status: SalaryAdvanceStatus.DEDUCTED, salaryEntryId: salary.id },
+  });
+  return matchingIds.length;
 }
 
 function recentSixMonths(anchorMonth?: string): string[] {
@@ -191,7 +272,7 @@ export async function getProjectFinanceOverview(
       ? options.payrollMonth
       : filterMonth ?? `${new Date().getUTCFullYear()}-${String(new Date().getUTCMonth() + 1).padStart(2, '0')}`;
 
-  const [project, allEntries, allSalaries, workLogs] = await Promise.all([
+  const [project, allEntries, allSalaries, allAdvances, workLogs] = await Promise.all([
     prisma.project.findUniqueOrThrow({
       where: { id: projectId },
       select: { currency: true, budget: true },
@@ -206,6 +287,11 @@ export async function getProjectFinanceOverview(
       include: salaryEntryInclude,
       orderBy: [{ payMonth: 'desc' }, { payeeName: 'asc' }],
     }),
+    prisma.projectSalaryAdvance.findMany({
+      where: { projectId },
+      include: salaryAdvanceInclude,
+      orderBy: [{ advanceDate: 'desc' }, { id: 'desc' }],
+    }),
     prisma.workLogEntry.findMany({
       where: { projectId, workDate: { startsWith: payrollMonth } },
       select: { userId: true, hours: true },
@@ -217,10 +303,16 @@ export async function getProjectFinanceOverview(
     hoursByUser.set(wl.userId, (hoursByUser.get(wl.userId) ?? 0) + dec(wl.hours));
   }
 
-  // Filter entries & salaries for summary when a specific month is selected
+  // Filter entries, salaries & advances for summary when a specific month is selected
   const scopedEntries = filterMonth ? allEntries.filter((e) => e.entryDate.startsWith(filterMonth)) : allEntries;
   const scopedSalaries = filterMonth ? allSalaries.filter((s) => s.payMonth === filterMonth) : allSalaries;
+  const scopedAdvances = filterMonth
+    ? allAdvances.filter((a) => a.payMonth === filterMonth || a.advanceDate.startsWith(filterMonth))
+    : allAdvances;
   const payrollSheetRows = allSalaries.filter((s) => s.payMonth === payrollMonth);
+  const payrollMonthAdvances = allAdvances.filter(
+    (a) => a.payMonth === payrollMonth && a.status !== SalaryAdvanceStatus.REPAID,
+  );
 
   let totalIncomePaid = 0;
   let totalIncomePending = 0;
@@ -228,6 +320,7 @@ export async function getProjectFinanceOverview(
   let totalExpensePending = 0;
   let totalPayrollPaid = 0;
   let totalPayrollCommitted = 0;
+  let totalAdvancesOutstanding = 0;
 
   const expenseCatMap = new Map<string, number>();
   const incomeCatMap = new Map<string, number>();
@@ -261,18 +354,30 @@ export async function getProjectFinanceOverview(
     }
   }
 
+  for (const a of scopedAdvances) {
+    if (a.status === SalaryAdvanceStatus.OUTSTANDING) {
+      totalAdvancesOutstanding += dec(a.amount);
+    }
+  }
+
   if (totalPayrollPaid > 0) {
     expenseCatMap.set('Payroll / Salaries', (expenseCatMap.get('Payroll / Salaries') ?? 0) + totalPayrollPaid);
   }
+  if (totalAdvancesOutstanding > 0) {
+    expenseCatMap.set(
+      'Salary Advances (Outstanding)',
+      (expenseCatMap.get('Salary Advances (Outstanding)') ?? 0) + totalAdvancesOutstanding,
+    );
+  }
 
-  const totalOutflowPaid = roundMoney(totalExpensePaid + totalPayrollPaid);
+  const totalOutflowPaid = roundMoney(totalExpensePaid + totalPayrollPaid + totalAdvancesOutstanding);
   const netProfit = roundMoney(totalIncomePaid - totalOutflowPaid);
   const profitMarginPct = totalIncomePaid > 0 ? Math.round((netProfit / totalIncomePaid) * 1000) / 10 : null;
   const budget = project.budget ? dec(project.budget) : null;
-  const totalCommittedSpend = totalOutflowPaid + totalExpensePending + totalPayrollCommitted;
+  const totalCommittedSpend = totalOutflowPaid + totalExpensePending + Math.max(0, totalPayrollCommitted - totalAdvancesOutstanding);
   const budgetUtilizationPct = budget && budget > 0 ? Math.round((totalCommittedSpend / budget) * 1000) / 10 : null;
 
-  // Build 6-month trend (always across allEntries / allSalaries)
+  // Build 6-month trend (always across allEntries / allSalaries / outstanding advances)
   const trendMonths = recentSixMonths(filterMonth ?? payrollMonth);
   const monthlyTrend = trendMonths.map((m) => {
     let income = 0;
@@ -286,6 +391,9 @@ export async function getProjectFinanceOverview(
     for (const s of allSalaries) {
       if (s.status === SalaryStatus.PAID && s.payMonth === m) payroll += dec(s.netPay);
     }
+    for (const a of allAdvances) {
+      if (a.status === SalaryAdvanceStatus.OUTSTANDING && a.advanceDate.startsWith(m)) payroll += dec(a.amount);
+    }
     return {
       month: m,
       income: roundMoney(income),
@@ -298,6 +406,7 @@ export async function getProjectFinanceOverview(
   const monthSet = new Set<string>([payrollMonth]);
   for (const e of allEntries) monthSet.add(e.entryDate.slice(0, 7));
   for (const s of allSalaries) monthSet.add(s.payMonth);
+  for (const a of allAdvances) monthSet.add(a.payMonth);
 
   return {
     currency: project.currency,
@@ -310,6 +419,7 @@ export async function getProjectFinanceOverview(
       totalExpensePending: roundMoney(totalExpensePending),
       totalPayrollPaid: roundMoney(totalPayrollPaid),
       totalPayrollCommitted: roundMoney(totalPayrollCommitted),
+      totalAdvancesOutstanding: roundMoney(totalAdvancesOutstanding),
       totalOutflowPaid,
       netProfit,
       profitMarginPct,
@@ -324,7 +434,13 @@ export async function getProjectFinanceOverview(
       .sort((a, b) => b.amount - a.amount),
     monthlyTrend,
     entries: scopedEntries.map(toFinanceEntryDTO),
-    salaries: payrollSheetRows.map((s) => toSalaryEntryDTO(s, s.userId ? hoursByUser.get(s.userId) ?? 0 : 0)),
+    salaries: payrollSheetRows.map((s) => {
+      const advSum = payrollMonthAdvances
+        .filter((a) => advanceMatchesPayee(a, s))
+        .reduce((sum, a) => sum + dec(a.amount), 0);
+      return toSalaryEntryDTO(s, s.userId ? hoursByUser.get(s.userId) ?? 0 : 0, advSum);
+    }),
+    advances: allAdvances.map(toSalaryAdvanceDTO),
     availableMonths: [...monthSet].sort().reverse(),
   };
 }

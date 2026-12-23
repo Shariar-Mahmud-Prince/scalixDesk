@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ProjectMemberRole, Role } from '@prisma/client';
-import { canManageProjectFinance, computeNetPay } from '../services/project-finance.service';
-import { createFinanceEntrySchema, createSalaryEntrySchema, generateSalarySheetSchema } from '../validation/schemas';
+import { advanceMatchesPayee, canManageProjectFinance, computeNetPay } from '../services/project-finance.service';
+import {
+  createFinanceEntrySchema,
+  createSalaryAdvanceSchema,
+  createSalaryEntrySchema,
+  generateSalarySheetSchema,
+} from '../validation/schemas';
 
 describe('Project finance RBAC & payroll calculations', () => {
   const project = { createdById: 2 };
@@ -50,5 +55,21 @@ describe('Project finance RBAC & payroll calculations', () => {
     ).toBe(true);
 
     expect(generateSalarySheetSchema.safeParse({ payMonth: '2026-13' }).success).toBe(false);
+
+    expect(
+      createSalaryAdvanceSchema.safeParse({
+        payeeName: 'Maya Editor',
+        payMonth: '2026-12',
+        advanceDate: '2026-12-10',
+        amount: 15000,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      advanceMatchesPayee({ userId: 2, payeeName: 'Maya' }, { userId: 2, payeeName: 'Maya Editor' }),
+    ).toBe(true);
+    expect(
+      advanceMatchesPayee({ userId: null, payeeName: 'Alex Contractor' }, { userId: null, payeeName: 'alex contractor' }),
+    ).toBe(true);
   });
 });

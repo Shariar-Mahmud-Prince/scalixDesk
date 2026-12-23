@@ -1,4 +1,10 @@
-import type { PaymentMethod, ProjectFinanceEntryDTO, ProjectSalaryEntryDTO, SupportedCurrency } from '../../types';
+import type {
+  PaymentMethod,
+  ProjectFinanceEntryDTO,
+  ProjectSalaryAdvanceDTO,
+  ProjectSalaryEntryDTO,
+  SupportedCurrency,
+} from '../../types';
 
 export const CURRENCY_META: Record<SupportedCurrency, { symbol: string; label: string }> = {
   BDT: { symbol: '৳', label: 'BDT (৳)' },
@@ -141,7 +147,9 @@ export function exportSalarySheetCsv(
       `Bonus (${currency})`,
       `Allowance (${currency})`,
       `Deductions (${currency})`,
-      `Net Payable (${currency})`,
+      `Net Pay (${currency})`,
+      `Advance Taken (${currency})`,
+      `Balance Due (${currency})`,
       'Status',
       'Payment Method',
       'Reference',
@@ -157,10 +165,29 @@ export function exportSalarySheetCsv(
       s.allowance,
       s.deductions,
       s.netPay,
+      s.advanceTaken,
+      s.balancePayable,
       s.status,
       paymentMethodLabel(s.paymentMethod),
       s.reference ?? '',
       s.notes ?? '',
+    ]),
+  ]);
+}
+
+export function exportAdvancesCsv(projectName: string, currency: string, advances: ProjectSalaryAdvanceDTO[]) {
+  const slug = projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project';
+  downloadCsv(`${slug}-salary-advances.csv`, [
+    ['Advance Date', 'Payee', 'Deduct From Month', `Amount (${currency})`, 'Status', 'Payment Method', 'Reference', 'Reason'],
+    ...advances.map((a) => [
+      a.advanceDate,
+      a.payeeName,
+      a.payMonth,
+      a.amount,
+      a.status,
+      paymentMethodLabel(a.paymentMethod),
+      a.reference ?? '',
+      a.reason ?? '',
     ]),
   ]);
 }

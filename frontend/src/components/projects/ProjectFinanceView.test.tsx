@@ -61,7 +61,8 @@ const mockOverview: ProjectFinanceOverviewDTO = {
     totalExpensePending: 0,
     totalPayrollPaid: 80000,
     totalPayrollCommitted: 0,
-    totalOutflowPaid: 110000,
+    totalAdvancesOutstanding: 15000,
+    totalOutflowPaid: 125000,
     netProfit: 90000,
     profitMarginPct: 45,
     budget: 300000,
@@ -106,6 +107,8 @@ const mockOverview: ProjectFinanceOverviewDTO = {
       allowance: 0,
       deductions: 0,
       netPay: 80000,
+      advanceTaken: 15000,
+      balancePayable: 65000,
       loggedHours: 42,
       status: 'PAID',
       paymentMethod: 'BANK_TRANSFER',
@@ -117,6 +120,26 @@ const mockOverview: ProjectFinanceOverviewDTO = {
       approvedBy: owner,
       createdAt: '2026-12-15T00:00:00.000Z',
       updatedAt: '2026-12-20T00:00:00.000Z',
+    },
+  ],
+  advances: [
+    {
+      id: 9,
+      projectId: 10,
+      userId: owner.id,
+      payeeName: 'Maya Editor',
+      payMonth: '2026-12',
+      advanceDate: '2026-12-10',
+      amount: 15000,
+      paymentMethod: 'BANK_TRANSFER',
+      reference: 'ADV-1',
+      reason: 'Mid-month advance',
+      status: 'OUTSTANDING',
+      salaryEntryId: null,
+      user: owner,
+      createdBy: owner,
+      createdAt: '2026-12-10T00:00:00.000Z',
+      updatedAt: '2026-12-10T00:00:00.000Z',
     },
   ],
   availableMonths: ['2026-12'],
@@ -143,5 +166,9 @@ describe('ProjectFinanceView', () => {
     await user.click(screen.getByRole('button', { name: /Salary Sheet/i }));
     expect(await screen.findByText('Maya Editor')).toBeInTheDocument();
     expect(screen.getAllByText('42h')).toHaveLength(2);
+    expect(screen.getAllByText('৳65,000')).toHaveLength(2);
+
+    await user.click(screen.getByRole('button', { name: /Salary Advances/i }));
+    expect(await screen.findByText('Mid-month advance')).toBeInTheDocument();
   });
 });

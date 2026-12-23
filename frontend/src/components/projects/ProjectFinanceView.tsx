@@ -12,6 +12,7 @@ import {
   Copy,
   Download,
   FileSpreadsheet,
+  HandCoins,
   Pencil,
   Plus,
   Printer,
@@ -37,6 +38,7 @@ import {
   PAYMENT_METHODS,
   SUPPORTED_CURRENCIES,
   currentMonthKey,
+  exportAdvancesCsv,
   exportLedgerCsv,
   exportSalarySheetCsv,
   formatMoney,
@@ -52,7 +54,9 @@ import type {
   PaymentMethod,
   ProjectDetail,
   ProjectFinanceEntryDTO,
+  ProjectSalaryAdvanceDTO,
   ProjectSalaryEntryDTO,
+  SalaryAdvanceStatus,
   SalaryStatus,
   SupportedCurrency,
   UserSummary,
@@ -62,7 +66,13 @@ interface ProjectFinanceViewProps {
   project: ProjectDetail;
 }
 
-type FinanceSubTab = 'ledger' | 'payroll';
+type FinanceSubTab = 'ledger' | 'payroll' | 'advances';
+
+const ADVANCE_STATUS_BADGE: Record<SalaryAdvanceStatus, string> = {
+  OUTSTANDING: 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:ring-amber-800',
+  DEDUCTED: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-800',
+  REPAID: 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:ring-sky-800',
+};
 
 const STATUS_BADGE: Record<FinanceEntryStatus, string> = {
   PAID: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-800',
@@ -121,6 +131,20 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
   const [salNotes, setSalNotes] = useState('');
 
   const [payslipEntry, setPayslipEntry] = useState<ProjectSalaryEntryDTO | null>(null);
+
+  // Salary Advances state & modal
+  const [advanceStatusFilter, setAdvanceStatusFilter] = useState<'ALL' | SalaryAdvanceStatus>('ALL');
+  const [advanceModalOpen, setAdvanceModalOpen] = useState(false);
+  const [editingAdvance, setEditingAdvance] = useState<ProjectSalaryAdvanceDTO | null>(null);
+  const [advUserId, setAdvUserId] = useState('');
+  const [advName, setAdvName] = useState('');
+  const [advPayMonth, setAdvPayMonth] = useState(currentMonthKey());
+  const [advDate, setAdvDate] = useState(todayIsoDate());
+  const [advAmount, setAdvAmount] = useState('');
+  const [advMethod, setAdvMethod] = useState<PaymentMethod>('BANK_TRANSFER');
+  const [advRef, setAdvRef] = useState('');
+  const [advReason, setAdvReason] = useState('');
+  const [advStatus, setAdvStatus] = useState<SalaryAdvanceStatus>('OUTSTANDING');
 
   const projectMembers = useMemo<UserSummary[]>(() => {
     const seen = new Map<number, UserSummary>();
@@ -267,6 +291,79 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
     onError: (err) => pushToast('error', getErrorMessage(err, 'Failed to generate salary sheet')),
   });
 
+  const saveAdvanceMutation = useMutation({
+    mutationFn: () => {
+      const payload = {
+        userId: advUserId ? Number(advUserId) : null,
+        payeeName: advName.trim(),
+        payMonth: advPayMonth,
+        advanceDate: advDate,
+        amount: Number(advAmount),
+        paymentMethod: advMethod,
+        reference: advRef.trim() || null,
+        reason: advReason.trim() || null,
+        ...(editingAdvance ? { status: advStatus } : {}),
+      };
+      return editingAdvance
+        ? projectsApi.updateSalaryAdvance(project.id, editingAdvance.id, payload)
+        : projectsApi.createSalaryAdvance(project.id, payload);
+    },
+    onSuccess: () => {
+      setAdvanceModalOpen(false);
+      setEditingAdvance(null);
+      invalidateFinance();
+      pushToast('success', editingAdvance ? 'Salary advance updated' : 'Salary advance recorded');
+    },
+    onError: (err) => pushToast('error', getErrorMessage(err, 'Failed to save salary advance')),
+  });
+
+  const quickAdvanceStatusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: number; status: SalaryAdvanceStatus }) =>
+      projectsApi.updateSalaryAdvance(project.id, id, { status }),
+    onSuccess: (_res, vars) => {
+      invalidateFinance();
+      pushToast('success', vars.status === 'DEDUCTED' ? 'Advance marked deducted' : 'Advance marked repaid');
+    },
+    onError: (err) => pushToast('error', getErrorMessage(err, 'Failed to update advance status')),
+  });
+
+  const deleteAdvanceMutation = useMutation({
+    mutationFn: (advanceId: number) => projectsApi.deleteSalaryAdvance(project.id, advanceId),
+    onSuccess: () => {
+      invalidateFinance();
+      pushToast('success', 'Salary advance deleted');
+    },
+    onError: (err) => pushToast('error', getErrorMessage(err, 'Failed to delete salary advance')),
+  });
+
+  const openNewAdvance = (preset?: { userId?: number | null; payeeName?: string; payMonth?: string }) => {
+    setEditingAdvance(null);
+    setAdvUserId(preset?.userId ? String(preset.userId) : '');
+    setAdvName(preset?.payeeName ?? '');
+    setAdvPayMonth(preset?.payMonth ?? payrollMonth);
+    setAdvDate(todayIsoDate());
+    setAdvAmount('');
+    setAdvMethod('BANK_TRANSFER');
+    setAdvRef('');
+    setAdvReason('');
+    setAdvStatus('OUTSTANDING');
+    setAdvanceModalOpen(true);
+  };
+
+  const openEditAdvance = (adv: ProjectSalaryAdvanceDTO) => {
+    setEditingAdvance(adv);
+    setAdvUserId(adv.userId ? String(adv.userId) : '');
+    setAdvName(adv.payeeName);
+    setAdvPayMonth(adv.payMonth);
+    setAdvDate(adv.advanceDate);
+    setAdvAmount(String(adv.amount));
+    setAdvMethod(adv.paymentMethod);
+    setAdvRef(adv.reference ?? '');
+    setAdvReason(adv.reason ?? '');
+    setAdvStatus(adv.status);
+    setAdvanceModalOpen(true);
+  };
+
   const openNewEntry = (type: FinanceEntryType) => {
     setEditingEntry(null);
     setEntryType(type);
@@ -378,11 +475,20 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
       allowance: acc.allowance + s.allowance,
       deductions: acc.deductions + s.deductions,
       net: acc.net + s.netPay,
+      advance: acc.advance + s.advanceTaken,
+      balance: acc.balance + s.balancePayable,
       paid: acc.paid + (s.status === 'PAID' ? s.netPay : 0),
       hours: acc.hours + s.loggedHours,
     }),
-    { base: 0, bonus: 0, allowance: 0, deductions: 0, net: 0, paid: 0, hours: 0 },
+    { base: 0, bonus: 0, allowance: 0, deductions: 0, net: 0, advance: 0, balance: 0, paid: 0, hours: 0 },
   );
+
+  const advancesList = data.advances ?? [];
+  const outstandingAdvancesCount = advancesList.filter((a) => a.status === 'OUTSTANDING').length;
+  const filteredAdvances = advancesList.filter((a) => {
+    if (advanceStatusFilter !== 'ALL' && a.status !== advanceStatusFilter) return false;
+    return true;
+  });
 
   const maxTrendValue = Math.max(
     1,
@@ -482,6 +588,9 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
           </p>
           <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
             Ops: {formatMoney(summary.totalExpensePaid, currency)} · Payroll: {formatMoney(summary.totalPayrollPaid, currency)}
+            {(summary.totalAdvancesOutstanding ?? 0) > 0
+              ? ` · Adv: ${formatMoney(summary.totalAdvancesOutstanding, currency)}`
+              : ''}
           </p>
         </div>
 
@@ -663,6 +772,23 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
               <FileSpreadsheet className="h-3.5 w-3.5" />
               Salary Sheet ({data.salaries.length})
             </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('advances')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                subTab === 'advances'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'
+                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              }`}
+            >
+              <HandCoins className="h-3.5 w-3.5" />
+              Salary Advances
+              {outstandingAdvancesCount > 0 && (
+                <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {outstandingAdvancesCount}
+                </span>
+              )}
+            </button>
           </div>
 
           {subTab === 'ledger' ? (
@@ -692,6 +818,27 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
               >
                 <ArrowUpRight className="h-3.5 w-3.5" />
                 Add Expense
+              </button>
+            </div>
+          ) : subTab === 'advances' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {filteredAdvances.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => exportAdvancesCsv(project.name, currency, filteredAdvances)}
+                  className="glass-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Export CSV
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => openNewAdvance()}
+                className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-500"
+              >
+                <HandCoins className="h-3.5 w-3.5" />
+                Give Advance
               </button>
             </div>
           ) : (
@@ -750,6 +897,15 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
                   CSV
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => openNewAdvance()}
+                className="glass-btn inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300"
+              >
+                <HandCoins className="h-3.5 w-3.5" />
+                Give Advance
+              </button>
 
               <button
                 type="button"
@@ -910,7 +1066,7 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
               </div>
             )}
           </div>
-        ) : (
+        ) : subTab === 'payroll' ? (
           /* SALARY SHEET VIEW */
           <div>
             {data.salaries.length === 0 ? (
@@ -954,7 +1110,9 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
                       <th className="px-3 py-2.5 text-right">Bonus</th>
                       <th className="px-3 py-2.5 text-right">Allowance</th>
                       <th className="px-3 py-2.5 text-right">Deductions</th>
-                      <th className="px-3 py-2.5 text-right">Net Payable</th>
+                      <th className="px-3 py-2.5 text-right">Net Pay</th>
+                      <th className="px-3 py-2.5 text-right">Advance</th>
+                      <th className="px-3 py-2.5 text-right">Balance Due</th>
                       <th className="px-3 py-2.5">Status</th>
                       <th className="print-hide px-4 py-2.5 text-right">Actions</th>
                     </tr>
@@ -993,8 +1151,14 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
                         <td className="whitespace-nowrap px-3 py-3 text-right text-rose-600 dark:text-rose-400">
                           {sal.deductions > 0 ? `-${formatMoney(sal.deductions, currency)}` : '—'}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-right font-bold text-slate-900 dark:text-white">
+                        <td className="whitespace-nowrap px-3 py-3 text-right font-semibold text-slate-800 dark:text-slate-100">
                           {formatMoney(sal.netPay, currency)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-right font-medium text-amber-600 dark:text-amber-400">
+                          {sal.advanceTaken > 0 ? `-${formatMoney(sal.advanceTaken, currency)}` : '—'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-right font-bold text-indigo-700 dark:text-indigo-300">
+                          {formatMoney(sal.balancePayable, currency)}
                         </td>
                         <td className="whitespace-nowrap px-3 py-3">
                           <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${SALARY_STATUS_BADGE[sal.status]}`}>
@@ -1075,8 +1239,12 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
                       <td className="px-3 py-3 text-right text-rose-600 dark:text-rose-400">
                         {formatMoney(payrollTotals.deductions, currency)}
                       </td>
+                      <td className="px-3 py-3 text-right">{formatMoney(payrollTotals.net, currency)}</td>
+                      <td className="px-3 py-3 text-right text-amber-600 dark:text-amber-400">
+                        {payrollTotals.advance > 0 ? `-${formatMoney(payrollTotals.advance, currency)}` : '—'}
+                      </td>
                       <td className="px-3 py-3 text-right text-indigo-700 dark:text-indigo-300">
-                        {formatMoney(payrollTotals.net, currency)}
+                        {formatMoney(payrollTotals.balance, currency)}
                       </td>
                       <td className="px-3 py-3 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                         Paid: {formatMoney(payrollTotals.paid, currency)}
@@ -1084,6 +1252,152 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
                       <td className="print-hide" />
                     </tr>
                   </tfoot>
+                </table>
+              </div>
+            )}
+          </div>
+        ) : null}
+
+        {/* SALARY ADVANCES VIEW */}
+        {subTab === 'advances' && (
+          <div>
+            <div className="print-hide flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 bg-slate-50/50 px-4 py-2.5 dark:border-slate-800 dark:bg-slate-950/40">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Filter advance status"
+                  value={advanceStatusFilter}
+                  onChange={(e) => setAdvanceStatusFilter(e.target.value as 'ALL' | SalaryAdvanceStatus)}
+                  className="glass-input h-8 px-2.5 text-xs"
+                >
+                  <option value="ALL">All Advances ({advancesList.length})</option>
+                  <option value="OUTSTANDING">Outstanding ({outstandingAdvancesCount})</option>
+                  <option value="DEDUCTED">Deducted on Payday</option>
+                  <option value="REPAID">Repaid Directly</option>
+                </select>
+              </div>
+              <div className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                Outstanding to deduct: {formatMoney(summary.totalAdvancesOutstanding ?? 0, currency)}
+              </div>
+            </div>
+
+            {filteredAdvances.length === 0 ? (
+              <div className="px-6 py-12 text-center">
+                <HandCoins className="mx-auto h-9 w-9 text-slate-300" />
+                <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+                  No salary advances recorded
+                </p>
+                <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">
+                  When you give an advance before payday, record it here. It automatically deducts from the employee’s
+                  Balance Due on that month’s salary sheet and settles automatically when you mark their salary Paid.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => openNewAdvance()}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-500"
+                >
+                  <HandCoins className="h-3.5 w-3.5" />
+                  Give Salary Advance
+                </button>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200/80 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
+                    <tr>
+                      <th className="px-4 py-2.5">Date Given</th>
+                      <th className="px-4 py-2.5">Payee</th>
+                      <th className="px-3 py-2.5">Deduct From</th>
+                      <th className="px-3 py-2.5">Method / Ref</th>
+                      <th className="px-3 py-2.5">Reason</th>
+                      <th className="px-3 py-2.5">Status</th>
+                      <th className="px-3 py-2.5 text-right">Amount</th>
+                      <th className="print-hide px-4 py-2.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/80">
+                    {filteredAdvances.map((adv) => (
+                      <tr key={adv.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                        <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-600 dark:text-slate-300">
+                          {adv.advanceDate}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <Avatar
+                              name={adv.user?.name ?? adv.payeeName}
+                              color={adv.user?.avatarColor ?? '#d97706'}
+                              avatarUrl={adv.user?.avatarUrl}
+                              size="xs"
+                            />
+                            <span className="font-semibold text-slate-900 dark:text-white">{adv.payeeName}</span>
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 font-medium text-slate-700 dark:text-slate-200">
+                          {formatMonthLabel(adv.payMonth)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-slate-500 dark:text-slate-400">
+                          <div>{paymentMethodLabel(adv.paymentMethod)}</div>
+                          {adv.reference && <div className="text-[10px] text-slate-400">Ref: {adv.reference}</div>}
+                        </td>
+                        <td className="max-w-xs truncate px-3 py-3 text-slate-500 dark:text-slate-400">
+                          {adv.reason || '—'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3">
+                          <span
+                            className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${ADVANCE_STATUS_BADGE[adv.status]}`}
+                          >
+                            {adv.status}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-right font-bold text-amber-700 dark:text-amber-300">
+                          {formatMoney(adv.amount, currency)}
+                        </td>
+                        <td className="print-hide whitespace-nowrap px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-1">
+                            {adv.status === 'OUTSTANDING' && (
+                              <>
+                                <button
+                                  type="button"
+                                  title="Mark Deducted"
+                                  onClick={() => quickAdvanceStatusMutation.mutate({ id: adv.id, status: 'DEDUCTED' })}
+                                  className="rounded-md bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                >
+                                  Deducted
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Mark Repaid Directly"
+                                  onClick={() => quickAdvanceStatusMutation.mutate({ id: adv.id, status: 'REPAID' })}
+                                  className="rounded-md bg-sky-50 px-2 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 dark:bg-sky-950/60 dark:text-sky-300"
+                                >
+                                  Repaid
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              title="Edit"
+                              onClick={() => openEditAdvance(adv)}
+                              className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Delete"
+                              onClick={() => {
+                                if (window.confirm(`Delete salary advance for ${adv.payeeName}?`)) {
+                                  deleteAdvanceMutation.mutate(adv.id);
+                                }
+                              }}
+                              className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
                 </table>
               </div>
             )}
@@ -1549,9 +1863,21 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
                 <span className="font-semibold text-rose-600">-{formatMoney(payslipEntry.deductions, currency)}</span>
               </div>
               <div className="mt-2 flex justify-between border-t border-slate-200 pt-2.5 text-sm font-bold text-slate-900 dark:border-slate-700 dark:text-white">
-                <span>Net Payable</span>
+                <span>Net Pay</span>
                 <span>{formatMoney(payslipEntry.netPay, currency)}</span>
               </div>
+              {payslipEntry.advanceTaken > 0 && (
+                <>
+                  <div className="flex justify-between text-amber-600 dark:text-amber-400">
+                    <span>Less: Salary Advance(s) Paid Earlier</span>
+                    <span className="font-semibold">-{formatMoney(payslipEntry.advanceTaken, currency)}</span>
+                  </div>
+                  <div className="flex justify-between border-t border-dashed border-slate-200 pt-2 text-sm font-bold text-indigo-700 dark:border-slate-700 dark:text-indigo-300">
+                    <span>Balance Paid on Payday</span>
+                    <span>{formatMoney(payslipEntry.balancePayable, currency)}</span>
+                  </div>
+                </>
+              )}
             </div>
 
             {payslipEntry.notes && (
@@ -1575,6 +1901,168 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
             </div>
           </div>
         )}
+      </Modal>
+      {/* Give / Edit Salary Advance Modal */}
+      <Modal
+        open={advanceModalOpen}
+        onClose={() => setAdvanceModalOpen(false)}
+        title={editingAdvance ? 'Edit Salary Advance' : 'Give Salary Advance'}
+        size="md"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!advName.trim() || !advAmount || Number(advAmount) <= 0) return;
+            saveAdvanceMutation.mutate();
+          }}
+          className="space-y-3.5"
+        >
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+              Select Project Member (optional)
+            </label>
+            <select
+              value={advUserId}
+              onChange={(e) => {
+                const val = e.target.value;
+                setAdvUserId(val);
+                const found = projectMembers.find((m) => String(m.id) === val);
+                if (found) setAdvName(found.name);
+              }}
+              className="glass-input w-full px-3 py-2 text-xs"
+            >
+              <option value="">External contractor / custom payee</option>
+              {projectMembers.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} {m.designation ? `(${m.designation})` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Payee Name *</label>
+              <input
+                required
+                type="text"
+                maxLength={120}
+                value={advName}
+                onChange={(e) => setAdvName(e.target.value)}
+                placeholder="Full name"
+                className="glass-input w-full px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                Amount ({currency}) *
+              </label>
+              <input
+                required
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={advAmount}
+                onChange={(e) => setAdvAmount(e.target.value)}
+                placeholder="0.00"
+                className="glass-input w-full px-3 py-2 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Date Given *</label>
+              <input
+                required
+                type="date"
+                value={advDate}
+                onChange={(e) => setAdvDate(e.target.value)}
+                className="glass-input w-full px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                Deduct From Salary Month *
+              </label>
+              <input
+                required
+                type="month"
+                value={advPayMonth}
+                onChange={(e) => setAdvPayMonth(e.target.value)}
+                className="glass-input w-full px-3 py-2 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Payment Method</label>
+              <select
+                value={advMethod}
+                onChange={(e) => setAdvMethod(e.target.value as PaymentMethod)}
+                className="glass-input w-full px-3 py-2 text-xs"
+              >
+                {PAYMENT_METHODS.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Reference #</label>
+              <input
+                type="text"
+                maxLength={120}
+                value={advRef}
+                onChange={(e) => setAdvRef(e.target.value)}
+                placeholder="TXN / Receipt #"
+                className="glass-input w-full px-3 py-2 text-xs"
+              />
+            </div>
+          </div>
+
+          {editingAdvance && (
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Status</label>
+              <select
+                value={advStatus}
+                onChange={(e) => setAdvStatus(e.target.value as SalaryAdvanceStatus)}
+                className="glass-input w-full px-3 py-2 text-xs"
+              >
+                <option value="OUTSTANDING">Outstanding (Deduct on Payday)</option>
+                <option value="DEDUCTED">Deducted</option>
+                <option value="REPAID">Repaid Directly</option>
+              </select>
+            </div>
+          )}
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Reason / Notes</label>
+            <input
+              type="text"
+              maxLength={500}
+              value={advReason}
+              onChange={(e) => setAdvReason(e.target.value)}
+              placeholder="e.g. Mid-month salary advance"
+              className="glass-input w-full px-3 py-2 text-xs"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setAdvanceModalOpen(false)} className="glass-btn px-3 py-2 text-xs font-semibold">
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saveAdvanceMutation.isPending}
+              className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-60"
+            >
+              {editingAdvance ? 'Save Changes' : 'Record Advance'}
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );
