@@ -54,6 +54,7 @@ import type {
   PaymentMethod,
   ProjectDetail,
   ProjectFinanceEntryDTO,
+  ProjectFinanceOverviewDTO,
   ProjectSalaryAdvanceDTO,
   ProjectSalaryEntryDTO,
   SalaryAdvanceStatus,
@@ -67,6 +68,9 @@ interface ProjectFinanceViewProps {
 }
 
 type FinanceSubTab = 'ledger' | 'payroll' | 'advances';
+type SalaryAmountField = 'baseSalary' | 'bonus' | 'allowance' | 'deductions';
+type SalaryAmounts = Record<SalaryAmountField, number>;
+type SalaryAmountDraft = Record<SalaryAmountField, string>;
 
 const ADVANCE_STATUS_BADGE: Record<SalaryAdvanceStatus, string> = {
   OUTSTANDING: 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:ring-amber-800',
@@ -133,6 +137,7 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
   const [payslipEntry, setPayslipEntry] = useState<ProjectSalaryEntryDTO | null>(null);
   const [teamSalariesOpen, setTeamSalariesOpen] = useState(false);
   const [memberSalaryDrafts, setMemberSalaryDrafts] = useState<Record<number, string>>({});
+  const [inlineSalary, setInlineSalary] = useState<{ id: number; values: SalaryAmountDraft } | null>(null);
 
   // Salary Advances state & modal
   const [advanceStatusFilter, setAdvanceStatusFilter] = useState<'ALL' | SalaryAdvanceStatus>('ALL');
@@ -171,6 +176,24 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
   const invalidateFinance = () => {
     void queryClient.invalidateQueries({ queryKey: ['project-finance', project.id] });
   };
+
+  const inlineSalaryMutation = useMutation({
+    mutationFn: ({ id, amounts }: { id: number; amounts: SalaryAmounts }) => projectsApi.updateSalaryEntry(project.id, id, amounts),
+    onSuccess: (updated) => {
+      queryClient.setQueriesData<ProjectFinanceOverviewDTO>({ queryKey: ['project-finance', project.id] }, (previous) => {
+        if (!previous) return previous;
+        return { ...previous, salaries: previous.salaries.map((salary) => salary.id !== updated.id ? salary : {
+          ...salary, baseSalary: updated.baseSalary, bonus: updated.bonus, allowance: updated.allowance,
+          deductions: updated.deductions, netPay: updated.netPay,
+          balancePayable: Math.round(Math.max(0, updated.netPay - salary.advanceTaken) * 100) / 100,
+        }) };
+      });
+      setInlineSalary(null);
+      invalidateFinance();
+      pushToast('success', 'Salary amounts saved');
+    },
+    onError: (error) => pushToast('error', getErrorMessage(error, 'Unable to save salary amounts')),
+  });
 
   const settingsMutation = useMutation({
     mutationFn: () =>
@@ -484,7 +507,34 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
     return true;
   });
 
-  const payrollTotals = data.salaries.reduce(
+  const inlineAmountsValid = !inlineSalary || Object.values(inlineSalary.values).every((value) =>
+    Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 999_999_999.99 && /^\d*(\.\d{0,2})?$/.test(value),
+  );
+  const displaySalaries = data.salaries.map((salary) => {
+    if (inlineSalary?.id !== salary.id || !inlineAmountsValid) return salary;
+    const amounts = Object.fromEntries(Object.entries(inlineSalary.values).map(([key, value]) => [key, Number(value)])) as SalaryAmounts;
+    const netPay = Math.round(Math.max(0, amounts.baseSalary + amounts.bonus + amounts.allowance - amounts.deductions) * 100) / 100;
+    return { ...salary, ...amounts, netPay, balancePayable: Math.round(Math.max(0, netPay - salary.advanceTaken) * 100) / 100 };
+  });
+
+  const saveInlineSalary = () => {
+    if (!inlineSalary || !inlineAmountsValid || inlineSalaryMutation.isPending) return;
+    const amounts = Object.fromEntries(Object.entries(inlineSalary.values).map(([key, value]) => [key, Number(value)])) as SalaryAmounts;
+    inlineSalaryMutation.mutate({ id: inlineSalary.id, amounts });
+  };
+
+  const salaryAmountCell = (salary: ProjectSalaryEntryDTO, field: SalaryAmountField, label: string, text: string) =>
+    inlineSalary?.id === salary.id ? (
+      <input type="number" min="0" max="999999999.99" step="0.01" aria-label={`${label} for ${salary.payeeName}`} aria-invalid={!inlineAmountsValid} disabled={inlineSalaryMutation.isPending}
+        value={inlineSalary.values[field]} onChange={(event) => { const value = event.target.value; setInlineSalary((previous) => previous ? { ...previous, values: { ...previous.values, [field]: value } } : null); }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') { event.preventDefault(); saveInlineSalary(); }
+          if (event.key === 'Escape' && !inlineSalaryMutation.isPending) { event.preventDefault(); event.stopPropagation(); setInlineSalary(null); }
+        }}
+        className="glass-input w-28 px-2 py-1.5 text-right text-xs" />
+    ) : text;
+
+  const payrollTotals = displaySalaries.reduce(
     (acc, s) => ({
       base: acc.base + s.baseSalary,
       bonus: acc.bonus + s.bonus,
@@ -1151,7 +1201,7 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/80">
-                    {data.salaries.map((sal) => (
+                    {displaySalaries.map((sal) => (
                       <tr key={sal.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2.5">
@@ -1173,16 +1223,16 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
                           {sal.loggedHours > 0 ? `${sal.loggedHours}h` : '—'}
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 text-right font-medium text-slate-700 dark:text-slate-200">
-                          {formatMoney(sal.baseSalary, currency)}
+                          {salaryAmountCell(sal, 'baseSalary', 'Base salary', formatMoney(sal.baseSalary, currency))}
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 text-right text-emerald-600 dark:text-emerald-400">
-                          {sal.bonus > 0 ? `+${formatMoney(sal.bonus, currency)}` : '—'}
+                          {salaryAmountCell(sal, 'bonus', 'Bonus', sal.bonus > 0 ? `+${formatMoney(sal.bonus, currency)}` : '—')}
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 text-right text-sky-600 dark:text-sky-400">
-                          {sal.allowance > 0 ? `+${formatMoney(sal.allowance, currency)}` : '—'}
+                          {salaryAmountCell(sal, 'allowance', 'Allowance', sal.allowance > 0 ? `+${formatMoney(sal.allowance, currency)}` : '—')}
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 text-right text-rose-600 dark:text-rose-400">
-                          {sal.deductions > 0 ? `-${formatMoney(sal.deductions, currency)}` : '—'}
+                          {salaryAmountCell(sal, 'deductions', 'Deductions', sal.deductions > 0 ? `-${formatMoney(sal.deductions, currency)}` : '—')}
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 text-right font-semibold text-slate-800 dark:text-slate-100">
                           {formatMoney(sal.netPay, currency)}
@@ -1200,6 +1250,15 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
                         </td>
                         <td className="print-hide whitespace-nowrap px-4 py-3 text-right">
                           <div className="inline-flex items-center gap-1">
+                            {inlineSalary?.id === sal.id ? (
+                              <div className="space-y-2">
+                                {!inlineAmountsValid && <p role="alert" className="max-w-44 whitespace-normal text-left text-rose-600">Enter amounts from 0 to 999,999,999.99 with up to two decimals.</p>}
+                                <p className="text-[10px] text-amber-600">Unsaved amounts · totals preview</p>
+                                <button type="button" disabled={!inlineAmountsValid || inlineSalaryMutation.isPending} onClick={saveInlineSalary} className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{inlineSalaryMutation.isPending ? 'Saving…' : 'Save amounts'}</button>
+                                <button type="button" disabled={inlineSalaryMutation.isPending} onClick={() => setInlineSalary(null)} className="glass-btn ml-2 px-3 py-1.5 text-xs">Cancel</button>
+                              </div>
+                            ) : <>
+
                             {sal.status === 'DRAFT' && (
                               <button
                                 type="button"
@@ -1232,11 +1291,15 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
                             <button
                               type="button"
                               title="Edit"
-                              onClick={() => openEditSalary(sal)}
-                              className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+                              aria-label={`Edit amounts for ${sal.payeeName}`}
+                              disabled={inlineSalary !== null}
+                              onClick={() => setInlineSalary({ id: sal.id, values: { baseSalary: String(sal.baseSalary), bonus: String(sal.bonus), allowance: String(sal.allowance), deductions: String(sal.deductions) } })}
+                              className="glass-btn inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-[11px] disabled:opacity-40"
                             >
                               <Pencil className="h-3.5 w-3.5" />
+                              Edit amounts
                             </button>
+                            <button type="button" disabled={inlineSalary !== null} onClick={() => openEditSalary(sal)} className="glass-btn px-2 py-1 text-[11px]" aria-label={`Edit details for ${sal.payeeName}`}>Details</button>
                             <button
                               type="button"
                               title="Delete"
@@ -1249,6 +1312,7 @@ export function ProjectFinanceView({ project }: ProjectFinanceViewProps) {
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
+                            </>}
                           </div>
                         </td>
                       </tr>

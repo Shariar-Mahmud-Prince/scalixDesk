@@ -12,28 +12,32 @@ describe('Project sheet permissions', () => {
   const activeProject = { createdById: owner.id, status: ProjectStatus.ACTIVE };
   const archivedProject = { createdById: owner.id, status: ProjectStatus.ARCHIVED };
 
-  it('allows only the plan creator to edit while all project members can view and comment', () => {
+  it('allows creator editing and owner/admin renaming while other members can only comment', () => {
     const sheetByA = { createdById: memberA.id };
 
     expect(computeProjectSheetPermissions(memberA, activeProject, ProjectMemberRole.MEMBER, sheetByA)).toEqual({
+      canRename: true,
       canEdit: true,
       canComment: true,
       canDelete: true,
     });
 
     expect(computeProjectSheetPermissions(memberB, activeProject, ProjectMemberRole.MEMBER, sheetByA)).toEqual({
+      canRename: false,
       canEdit: false,
       canComment: true,
       canDelete: false,
     });
 
     expect(computeProjectSheetPermissions(owner, activeProject, ProjectMemberRole.OWNER, sheetByA)).toEqual({
+      canRename: true,
       canEdit: false,
       canComment: true,
       canDelete: false,
     });
 
     expect(computeProjectSheetPermissions(admin, activeProject, null, sheetByA)).toEqual({
+      canRename: true,
       canEdit: false,
       canComment: true,
       canDelete: true,
@@ -44,12 +48,14 @@ describe('Project sheet permissions', () => {
     const sheetByA = { createdById: memberA.id };
 
     expect(computeProjectSheetPermissions(memberA, archivedProject, ProjectMemberRole.MEMBER, sheetByA)).toEqual({
+      canRename: false,
       canEdit: false,
       canComment: false,
       canDelete: false,
     });
 
     expect(computeProjectSheetPermissions(admin, archivedProject, null, sheetByA)).toEqual({
+      canRename: false,
       canEdit: false,
       canComment: false,
       canDelete: true,

@@ -16,6 +16,7 @@ import {
   MessageSquare,
   Pin,
   PinOff,
+  Pencil,
   Plus,
   Printer,
   RotateCcw,
@@ -65,6 +66,8 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [conflictSheet, setConflictSheet] = useState<ProjectSheetDTO | null>(null);
+  const [renamingSheet, setRenamingSheet] = useState<ProjectSheetDTO | null>(null);
+  const [renameTitle, setRenameTitle] = useState('');
 
   // Local draft state for the currently active sheet
   const [draftSheetId, setDraftSheetId] = useState<number | null>(null);
@@ -196,6 +199,24 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
       setSaveState('error');
       pushToast('error', getErrorMessage(err, 'Failed to save planning sheet'));
     },
+  });
+
+  const renameMutation = useMutation({
+    mutationFn: ({ sheet, title }: { sheet: ProjectSheetDTO; title: string }) =>
+      projectsApi.updateSheet(project.id, sheet.id, { title: title.trim(), expectedUpdatedAt: sheet.updatedAt }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<ProjectSheetDTO[]>(['project-sheets', project.id], (previous) =>
+        sortSheets((previous ?? []).map((sheet) => sheet.id === updated.id ? updated : sheet)),
+      );
+      if (draftSheetId === updated.id) {
+        setDraftTitle(updated.title);
+        setBaseUpdatedAt(updated.updatedAt);
+      }
+      void queryClient.invalidateQueries({ queryKey: ['global-search'] });
+      setRenamingSheet(null);
+      pushToast('success', 'Planning sheet renamed');
+    },
+    onError: (error) => pushToast('error', getErrorMessage(error, 'Unable to rename planning sheet')),
   });
 
   const flushSave = useCallback(
@@ -738,6 +759,11 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
+                {(activeSheet.permissions.canRename ?? activeSheet.permissions.canEdit) && (
+                  <button type="button" disabled={isDirty || updateMutation.isPending} onClick={() => { setRenamingSheet(activeSheet); setRenameTitle(activeSheet.title); }} className="glass-btn inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium disabled:opacity-50">
+                    <Pencil className="h-3.5 w-3.5" /> Rename
+                  </button>
+                )}
                 {activeSheet.permissions.canEdit && isDirty && (
                   <button
                     type="button"
@@ -925,6 +951,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
                       value={draftTitle}
                       maxLength={200}
                       placeholder="Untitled Sheet"
+                      aria-label="Sheet title"
                       onChange={(e) => {
                         const nextTitle = e.target.value;
                         setDraftTitle(nextTitle);
@@ -1159,6 +1186,18 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
             ))}
           </div>
         )}
+      </Modal>
+      <Modal open={renamingSheet !== null} onClose={() => { if (!renameMutation.isPending) setRenamingSheet(null); }} title="Rename planning sheet" size="sm">
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (renamingSheet && renameTitle.trim() && !renameMutation.isPending) renameMutation.mutate({ sheet: renamingSheet, title: renameTitle }); }}>
+          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+            Sheet title
+            <input autoFocus required maxLength={200} value={renameTitle} disabled={renameMutation.isPending} onChange={(event) => setRenameTitle(event.target.value)} className="glass-input mt-2 w-full px-3 py-2 text-sm" />
+          </label>
+          <div className="flex justify-end gap-2">
+            <button type="button" disabled={renameMutation.isPending} onClick={() => setRenamingSheet(null)} className="glass-btn px-3 py-2 text-xs font-semibold">Cancel</button>
+            <button type="submit" disabled={!renameTitle.trim() || renameMutation.isPending} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{renameMutation.isPending ? 'Saving…' : 'Save title'}</button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

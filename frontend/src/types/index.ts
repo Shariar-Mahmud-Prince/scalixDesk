@@ -200,6 +200,7 @@ export interface ProjectDetail extends ProjectListItem {
 
 export interface ProjectSheetPermissions {
   canEdit: boolean;
+  canRename?: boolean;
   canComment: boolean;
   canDelete: boolean;
 }

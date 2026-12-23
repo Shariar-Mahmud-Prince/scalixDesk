@@ -46,6 +46,7 @@ export function useRealtimeSync() {
             break;
           case 'projects.changed':
             void queryClient.invalidateQueries({ queryKey: ['projects'] });
+            void queryClient.invalidateQueries({ queryKey: ['project-finance'] });
             if (data.projectId) void queryClient.invalidateQueries({ queryKey: ['project', data.projectId] });
             break;
           case 'sheets.changed':
@@ -66,6 +67,7 @@ export function useRealtimeSync() {
             break;
           case 'worklogs.changed':
             void queryClient.invalidateQueries({ queryKey: ['work-logs'] });
+            if (data.projectId) void queryClient.invalidateQueries({ queryKey: ['project-finance', data.projectId] });
             if (data.projectId) void queryClient.invalidateQueries({ queryKey: ['project-hours', data.projectId] });
             break;
         }

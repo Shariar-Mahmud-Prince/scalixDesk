@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectFinanceView } from './ProjectFinanceView';
@@ -154,6 +154,47 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => cleanup());
 
 describe('ProjectFinanceView', () => {
+  it('edits salary amounts in the sheet, previews totals, and saves the changed amounts', async () => {
+    const user = userEvent.setup();
+    let overview = structuredClone(mockOverview);
+    vi.mocked(projectsApi.getFinance).mockImplementation(async () => overview);
+    vi.mocked(projectsApi.updateSalaryEntry).mockImplementation(async (_projectId, _salaryId, amounts) => {
+      const salary = { ...overview.salaries[0], ...amounts, baseSalary: 90000, netPay: 95000, balancePayable: 80000 };
+      overview = { ...overview, salaries: [salary] };
+      return salary;
+    });
+    renderWithQuery(<ProjectFinanceView project={project} />);
+    await user.click(await screen.findByRole('button', { name: /Salary Sheet/i }));
+    await user.click(screen.getByRole('button', { name: 'Edit amounts for Maya Editor' }));
+    const base = screen.getByRole('spinbutton', { name: 'Base salary for Maya Editor' });
+    await user.clear(base);
+    await user.type(base, '90000');
+    expect(screen.getAllByText('৳95,000')).toHaveLength(2);
+    expect(within(screen.getByRole('table')).getAllByText('৳80,000')).toHaveLength(2);
+    expect(projectsApi.updateSalaryEntry).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Save amounts' }));
+    await waitFor(() => expect(projectsApi.updateSalaryEntry).toHaveBeenCalledWith(project.id, 5, {
+      baseSalary: 90000, bonus: 5000, allowance: 0, deductions: 0,
+    }));
+    await waitFor(() => expect(screen.queryByRole('spinbutton', { name: 'Base salary for Maya Editor' })).not.toBeInTheDocument());
+    expect(screen.getAllByText('৳95,000')).toHaveLength(2);
+  });
+
+  it('cancels inline edits and prevents saving invalid salary amounts', async () => {
+    const user = userEvent.setup();
+    vi.mocked(projectsApi.getFinance).mockResolvedValue(mockOverview);
+    renderWithQuery(<ProjectFinanceView project={project} />);
+    await user.click(await screen.findByRole('button', { name: /Salary Sheet/i }));
+    await user.click(screen.getByRole('button', { name: 'Edit amounts for Maya Editor' }));
+    const bonus = screen.getByRole('spinbutton', { name: 'Bonus for Maya Editor' });
+    await user.clear(bonus);
+    await user.type(bonus, '-1');
+    expect(screen.getByRole('button', { name: 'Save amounts' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(projectsApi.updateSalaryEntry).not.toHaveBeenCalled();
+    expect(screen.getAllByText('৳65,000')).toHaveLength(2);
+  });
+
   it('renders executive P&L KPIs, ledger entries, and monthly salary sheet', async () => {
     const user = userEvent.setup();
     vi.mocked(projectsApi.getFinance).mockResolvedValue(mockOverview);

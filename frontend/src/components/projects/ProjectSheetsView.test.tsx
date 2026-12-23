@@ -69,6 +69,30 @@ afterEach(() => {
 });
 
 describe('ProjectSheetsView', () => {
+  it('lets a project owner rename a teammate’s sheet without changing its content', async () => {
+    const user = userEvent.setup();
+    const sheet: ProjectSheetDTO = {
+      id: 170, projectId: baseProject.id, parentId: null, title: 'Original plan', icon: '📄',
+      content: '<!--sdx--><p>Keep this content</p>', isPinned: false, commentCount: 0, revisionCount: 0,
+      createdById: userA.id, updatedById: userA.id, createdBy: userA, updatedBy: userA,
+      createdAt: '2026-12-23T10:00:00.000Z', updatedAt: '2026-12-23T10:00:00.000Z',
+      permissions: { canEdit: false, canRename: true, canComment: true, canDelete: false },
+    };
+    vi.mocked(projectsApi.listSheets).mockResolvedValue([sheet]);
+    vi.mocked(projectsApi.updateSheet).mockResolvedValue({ ...sheet, title: 'New delivery plan' });
+    renderWithQuery(<ProjectSheetsView project={baseProject} selectedSheetId={170} onSelectSheet={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'Rename' }));
+    const title = screen.getByRole('textbox', { name: 'Sheet title' });
+    await user.clear(title);
+    await user.type(title, 'New delivery plan');
+    await user.click(screen.getByRole('button', { name: 'Save title' }));
+    await waitFor(() => expect(projectsApi.updateSheet).toHaveBeenCalledWith(baseProject.id, 170, {
+      title: 'New delivery plan', expectedUpdatedAt: sheet.updatedAt,
+    }));
+    expect(await screen.findByRole('heading', { name: 'New delivery plan' })).toBeInTheDocument();
+    expect(screen.getByText('Keep this content')).toBeInTheDocument();
+  });
+
   it('shows empty state templates and lets any member create a planning sheet', async () => {
     const user = userEvent.setup();
     const createdSheet: ProjectSheetDTO = {

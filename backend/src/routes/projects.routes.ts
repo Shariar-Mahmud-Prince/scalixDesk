@@ -423,15 +423,15 @@ router.patch(
     if (!existing) throw notFound('Planning sheet not found');
 
     const perms = computeProjectSheetPermissions(user, project, myRole, existing);
-    if (!perms.canEdit) {
+    const body = req.body as z.infer<typeof updateProjectSheetSchema>;
+    const renameOnly = body.title !== undefined && Object.keys(body).every((key) => key === 'title' || key === 'expectedUpdatedAt');
+    if (!perms.canEdit && !(perms.canRename && renameOnly)) {
       throw forbidden(
         project.status === 'ARCHIVED'
           ? 'Archived project plans are read-only'
-          : 'Only the creator of this plan can edit or modify it',
+          : 'Only the creator can edit this plan. Project owners and administrators can rename it.',
       );
     }
-
-    const body = req.body as z.infer<typeof updateProjectSheetSchema>;
 
     // Optimistic concurrency guard: warn when another teammate saved a newer version
     if (body.expectedUpdatedAt && !body.force) {
