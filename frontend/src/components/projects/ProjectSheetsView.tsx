@@ -72,6 +72,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
   const [draftIcon, setDraftIcon] = useState('📄');
   const [draftContent, setDraftContent] = useState('');
   const [baseUpdatedAt, setBaseUpdatedAt] = useState<string | null>(null);
+  const [editorResetKey, setEditorResetKey] = useState(0);
   const [isDirty, setIsDirty] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
@@ -176,15 +177,14 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
         if (!prev) return [updated];
         return sortSheets(prev.map((item) => (item.id === updated.id ? updated : item)));
       });
-      if (pendingDraftRef.current?.sheetId === updated.id) {
-        pendingDraftRef.current = null;
-      }
       if (draftSheetId === updated.id) {
         setBaseUpdatedAt(updated.updatedAt);
       }
       setConflictSheet(null);
-      setIsDirty(false);
-      setSaveState('saved');
+      if (!pendingDraftRef.current || pendingDraftRef.current.sheetId !== updated.id) {
+        setIsDirty(false);
+        setSaveState('saved');
+      }
     },
     onError: (err) => {
       if (axios.isAxiosError(err) && err.response?.status === 409 && err.response.data?.code === 'SHEET_CONFLICT') {
@@ -352,6 +352,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
       setDraftIcon(restored.icon);
       setDraftContent(restored.content);
       setBaseUpdatedAt(restored.updatedAt);
+      setEditorResetKey((k) => k + 1);
       setIsDirty(false);
       setHistoryOpen(false);
       void queryClient.invalidateQueries({ queryKey: ['project-sheet-revisions', project.id, restored.id] });
@@ -862,6 +863,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
                       setDraftIcon(conflictSheet.icon);
                       setDraftContent(conflictSheet.content);
                       setBaseUpdatedAt(conflictSheet.updatedAt);
+                      setEditorResetKey((k) => k + 1);
                       setIsDirty(false);
                       setConflictSheet(null);
                       setSaveState('idle');
@@ -967,7 +969,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
               <div className="min-w-0 flex-1">
                 {activeSheet.permissions.canEdit ? (
                   <NotionEditor
-                    key={`${activeSheet.id}:${baseUpdatedAt ?? ''}`}
+                    key={`${activeSheet.id}:${editorResetKey}`}
                     value={draftContent}
                     variant="sheet"
                     maxLength={SHEET_CONTENT_MAX}
