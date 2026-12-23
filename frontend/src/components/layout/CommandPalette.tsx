@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -29,25 +29,21 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const { openTaskDrawer, openAssignModal, setNewProjectModalOpen, toggleTheme } = useUIStore();
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
+  const [selectedIndex, setSelectedIndex] = useState(0);
 
   useEffect(() => {
     if (!open) {
       setQuery('');
       setDebounced('');
+      setSelectedIndex(0);
       return;
     }
-    const timer = window.setTimeout(() => setDebounced(query.trim()), 180);
+    const timer = window.setTimeout(() => {
+      setDebounced(query.trim());
+      setSelectedIndex(0);
+    }, 180);
     return () => window.clearTimeout(timer);
   }, [query, open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
 
   const searchQuery = useQuery({
     queryKey: ['global-search', debounced],
@@ -56,9 +52,57 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     staleTime: 10_000,
   });
 
-  if (!open) return null;
-
   const results = searchQuery.data;
+
+  const flatActions = useMemo<Array<() => void>>(() => {
+    if (!debounced) {
+      return [
+        () => openAssignModal(),
+        () => setNewProjectModalOpen(true),
+        () => navigate('/daily-updates'),
+        () => toggleTheme(),
+        () => navigate('/'),
+        () => navigate('/team'),
+        () => navigate('/settings'),
+      ];
+    }
+    if (!results) return [];
+    return [
+      ...results.projects.map((p) => () => navigate(`/projects/${p.id}`)),
+      ...results.sheets.map((s) => () => navigate(`/projects/${s.projectId}?tab=sheets&sheet=${s.id}`)),
+      ...results.tasks.map((t) => () => openTaskDrawer(t.id)),
+      ...results.users.map((u) => () => navigate(`/boards/${u.id}`)),
+    ];
+  }, [debounced, results, navigate, openAssignModal, openTaskDrawer, setNewProjectModalOpen, toggleTheme]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (flatActions.length === 0) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setSelectedIndex((i) => (i + 1) % flatActions.length);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSelectedIndex((i) => (i - 1 + flatActions.length) % flatActions.length);
+      } else if (e.key === 'Enter') {
+        const action = flatActions[selectedIndex];
+        if (action) {
+          e.preventDefault();
+          onClose();
+          action();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose, flatActions, selectedIndex]);
+
+  if (!open) return null;
   const run = (fn: () => void) => {
     onClose();
     fn();
@@ -244,7 +288,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         </div>
 
         <div className="flex items-center justify-between border-t border-slate-200/80 px-4 py-2 text-[10px] text-slate-400 dark:border-slate-800">
-          <span>Tip: Press Ctrl+K / ⌘K anywhere</span>
+          <span>↑↓ Navigate · Enter to open · Ctrl+K / ⌘K anywhere</span>
           <span>ESC to close</span>
         </div>
       </div>

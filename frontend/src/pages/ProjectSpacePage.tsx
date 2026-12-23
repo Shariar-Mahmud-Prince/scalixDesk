@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Clock, FileText, FolderLock, Kanban, Pencil, Plus, ShieldAlert, Trash2, Users, Wallet } from 'lucide-react';
@@ -17,10 +17,15 @@ import { TaskCalendarView } from '../components/tasks/TaskCalendarView';
 import { ProjectMembersModal } from '../components/projects/ProjectMembersModal';
 import { EditProjectModal } from '../components/projects/EditProjectModal';
 import { ProjectHoursModal } from '../components/projects/ProjectHoursModal';
-import { ProjectSheetsView } from '../components/projects/ProjectSheetsView';
-import { ProjectFinanceView } from '../components/projects/ProjectFinanceView';
 import type { TaskStatus, TaskView, UserSummary } from '../types';
 import { descriptionToPlain } from '../components/editor/model';
+
+const ProjectSheetsView = lazy(() =>
+  import('../components/projects/ProjectSheetsView').then((m) => ({ default: m.ProjectSheetsView })),
+);
+const ProjectFinanceView = lazy(() =>
+  import('../components/projects/ProjectFinanceView').then((m) => ({ default: m.ProjectFinanceView })),
+);
 
 type ProjectTab = 'tasks' | 'sheets' | 'finance';
 
@@ -454,13 +459,17 @@ export function ProjectSpacePage() {
       </div>
 
       {activeTab === 'finance' ? (
-        <ProjectFinanceView project={project} />
+        <Suspense fallback={<div className="glass-panel h-96 animate-pulse" />}>
+          <ProjectFinanceView project={project} />
+        </Suspense>
       ) : activeTab === 'sheets' ? (
-        <ProjectSheetsView
-          project={project}
-          selectedSheetId={selectedSheetId}
-          onSelectSheet={setSelectedSheetId}
-        />
+        <Suspense fallback={<div className="glass-panel h-96 animate-pulse" />}>
+          <ProjectSheetsView
+            project={project}
+            selectedSheetId={selectedSheetId}
+            onSelectSheet={setSelectedSheetId}
+          />
+        </Suspense>
       ) : (
         <>
           {/* Filters & View Toggle */}

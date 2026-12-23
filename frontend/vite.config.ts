@@ -27,6 +27,29 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('react-dom') || id.includes('react-router-dom') || /[/\\]react[/\\]/.test(id)) {
+            return 'vendor-react';
+          }
+          if (id.includes('@tanstack/react-query') || id.includes('axios') || id.includes('zustand')) {
+            return 'vendor-data';
+          }
+          if (id.includes('@dnd-kit')) {
+            return 'vendor-dnd';
+          }
+          if (id.includes('lucide-react')) {
+            return 'vendor-icons';
+          }
+          if (id.includes('@capacitor')) {
+            return 'vendor-capacitor';
+          }
+          return undefined;
+        },
+      },
+    },
   },
   test: {
     environment: 'jsdom',

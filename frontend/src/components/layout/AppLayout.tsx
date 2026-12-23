@@ -73,6 +73,7 @@ export function AppLayout() {
 
   const [boardSearch, setBoardSearch] = useState('');
   const [collapsedDepts, setCollapsedDepts] = useState<Record<string, boolean>>({});
+  const [expandedProjects, setExpandedProjects] = useState<Record<number, boolean>>({});
   const [projectsSheetOpen, setProjectsSheetOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
 
@@ -386,53 +387,73 @@ export function AppLayout() {
                 const isPlanningRoute = tabParam === 'sheets';
                 const isFinanceRoute = tabParam === 'finance';
                 const canViewFinance = user?.role === 'ADMIN' || project.myRole === 'OWNER';
+                const isExpanded =
+                  expandedProjects[project.id] !== undefined
+                    ? expandedProjects[project.id]
+                    : isProjectRoute || projects.length <= 3;
                 return (
                   <div key={project.id} className="space-y-0.5">
-                    <NavLink
-                      to={`/projects/${project.id}`}
-                      onClick={() => setMobileSidebarOpen(false)}
-                      className={() => navLinkClass({ isActive: isProjectRoute && !isPlanningRoute && !isFinanceRoute })}
-                    >
-                      <FolderLock className="h-3.5 w-3.5 shrink-0 opacity-75" />
-                      <span className="flex-1 truncate">{project.name}</span>
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                        {project.taskCount}
-                      </span>
-                    </NavLink>
-                    <NavLink
-                      to={`/projects/${project.id}?tab=sheets`}
-                      onClick={() => setMobileSidebarOpen(false)}
-                      className={() =>
-                        `ml-4 flex items-center gap-2 rounded-lg border-l border-slate-200/80 py-1.5 pr-2.5 pl-3 text-xs font-medium transition dark:border-slate-800 ${
-                          isPlanningRoute
-                            ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200'
-                            : 'text-slate-500 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
-                        }`
-                      }
-                    >
-                      <FileText className="h-3.5 w-3.5 shrink-0 opacity-75" />
-                      <span className="flex-1 truncate">Planning</span>
-                      {(project.sheetCount ?? 0) > 0 && (
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          {project.sheetCount}
-                        </span>
-                      )}
-                    </NavLink>
-                    {canViewFinance && (
-                      <NavLink
-                        to={`/projects/${project.id}?tab=finance`}
-                        onClick={() => setMobileSidebarOpen(false)}
-                        className={() =>
-                          `ml-4 flex items-center gap-2 rounded-lg border-l border-slate-200/80 py-1.5 pr-2.5 pl-3 text-xs font-medium transition dark:border-slate-800 ${
-                            isFinanceRoute
-                              ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200'
-                              : 'text-slate-500 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
-                          }`
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        aria-label={isExpanded ? `Collapse ${project.name}` : `Expand ${project.name}`}
+                        onClick={() =>
+                          setExpandedProjects((prev) => ({ ...prev, [project.id]: !isExpanded }))
                         }
+                        className="flex h-7 w-5 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                       >
-                        <Wallet className="h-3.5 w-3.5 shrink-0 opacity-75" />
-                        <span className="flex-1 truncate">Finance</span>
+                        {isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                      </button>
+                      <NavLink
+                        to={`/projects/${project.id}`}
+                        onClick={() => setMobileSidebarOpen(false)}
+                        className={() => `min-w-0 flex-1 ${navLinkClass({ isActive: isProjectRoute && !isPlanningRoute && !isFinanceRoute })}`}
+                      >
+                        <FolderLock className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                        <span className="flex-1 truncate">{project.name}</span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          {project.taskCount}
+                        </span>
                       </NavLink>
+                    </div>
+                    {isExpanded && (
+                      <>
+                        <NavLink
+                          to={`/projects/${project.id}?tab=sheets`}
+                          onClick={() => setMobileSidebarOpen(false)}
+                          className={() =>
+                            `ml-5 flex items-center gap-2 rounded-lg border-l border-slate-200/80 py-1.5 pr-2.5 pl-3 text-xs font-medium transition dark:border-slate-800 ${
+                              isPlanningRoute
+                                ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200'
+                                : 'text-slate-500 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
+                            }`
+                          }
+                        >
+                          <FileText className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                          <span className="flex-1 truncate">Planning</span>
+                          {(project.sheetCount ?? 0) > 0 && (
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                              {project.sheetCount}
+                            </span>
+                          )}
+                        </NavLink>
+                        {canViewFinance && (
+                          <NavLink
+                            to={`/projects/${project.id}?tab=finance`}
+                            onClick={() => setMobileSidebarOpen(false)}
+                            className={() =>
+                              `ml-5 flex items-center gap-2 rounded-lg border-l border-slate-200/80 py-1.5 pr-2.5 pl-3 text-xs font-medium transition dark:border-slate-800 ${
+                                isFinanceRoute
+                                  ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200'
+                                  : 'text-slate-500 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-white'
+                              }`
+                            }
+                          >
+                            <Wallet className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                            <span className="flex-1 truncate">Finance</span>
+                          </NavLink>
+                        )}
+                      </>
                     )}
                   </div>
                 );

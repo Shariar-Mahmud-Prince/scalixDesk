@@ -893,13 +893,13 @@ router.post(
       const sourceRows = await prisma.projectSalaryEntry.findMany({
         where: { projectId, payMonth: copyFromMonth },
       });
-      for (const src of sourceRows) {
-        if ((src.userId && existingUserIds.has(src.userId)) || existingNames.has(src.payeeName.toLowerCase())) continue;
-        const base = Number(src.baseSalary.toString());
-        const allowance = Number(src.allowance.toString());
-        const deductions = Number(src.deductions.toString());
-        await prisma.projectSalaryEntry.create({
-          data: {
+      const toCreate = sourceRows
+        .filter((src) => !(src.userId && existingUserIds.has(src.userId)) && !existingNames.has(src.payeeName.toLowerCase()))
+        .map((src) => {
+          const base = Number(src.baseSalary.toString());
+          const allowance = Number(src.allowance.toString());
+          const deductions = Number(src.deductions.toString());
+          return {
             projectId,
             payMonth,
             userId: src.userId,
@@ -913,9 +913,11 @@ router.post(
             status: SalaryStatus.DRAFT,
             paymentMethod: src.paymentMethod,
             createdById: user.id,
-          },
+          };
         });
-        createdCount += 1;
+      if (toCreate.length > 0) {
+        const resBatch = await prisma.projectSalaryEntry.createMany({ data: toCreate });
+        createdCount = resBatch.count;
       }
     } else {
       const uniqueIds = new Set<number>([project.createdBy.id, ...project.members.map((m) => m.user.id)]);
@@ -923,12 +925,11 @@ router.post(
         where: { id: { in: [...uniqueIds] } },
         select: { id: true, name: true, designation: true, monthlySalary: true },
       });
-
-      for (const member of memberRows) {
-        if (existingUserIds.has(member.id)) continue;
-        const base = member.monthlySalary !== null ? Number(member.monthlySalary.toString()) : 0;
-        await prisma.projectSalaryEntry.create({
-          data: {
+      const toCreate = memberRows
+        .filter((member) => !existingUserIds.has(member.id))
+        .map((member) => {
+          const base = member.monthlySalary !== null ? Number(member.monthlySalary.toString()) : 0;
+          return {
             projectId,
             payMonth,
             userId: member.id,
@@ -941,9 +942,11 @@ router.post(
             netPay: base,
             status: SalaryStatus.DRAFT,
             createdById: user.id,
-          },
+          };
         });
-        createdCount += 1;
+      if (toCreate.length > 0) {
+        const resBatch = await prisma.projectSalaryEntry.createMany({ data: toCreate });
+        createdCount = resBatch.count;
       }
     }
 

@@ -21,7 +21,10 @@ interface ClientConnection {
   id: string;
   userId: number;
   res: Response;
+  cleanup: () => void;
 }
+
+const MAX_CONNECTIONS_PER_USER = 5;
 
 /**
  * Lightweight Server-Sent Events (SSE) broadcaster.
@@ -33,17 +36,27 @@ class RealtimeService {
   private counter = 0;
 
   subscribe(userId: number, res: Response): () => void {
+    // Enforce per-user connection cap so reconnect loops or many tabs never exhaust sockets
+    const userConnections = [...this.clients.values()].filter((c) => c.userId === userId);
+    while (userConnections.length >= MAX_CONNECTIONS_PER_USER) {
+      const oldest = userConnections.shift();
+      if (!oldest) break;
+      oldest.cleanup();
+      try {
+        oldest.res.end();
+      } catch {
+        // ignore closed stream
+      }
+    }
+
     this.counter += 1;
     const id = `sse_${Date.now()}_${this.counter}`;
-    this.clients.set(id, { id, userId, res });
-
-    res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, at: new Date().toISOString() })}\n\n`);
 
     const heartbeat = setInterval(() => {
       try {
         res.write(': heartbeat\n\n');
       } catch {
-        this.unsubscribe(id);
+        cleanup();
       }
     }, 25_000);
 
@@ -51,6 +64,9 @@ class RealtimeService {
       clearInterval(heartbeat);
       this.unsubscribe(id);
     };
+
+    this.clients.set(id, { id, userId, res, cleanup });
+    res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, at: new Date().toISOString() })}\n\n`);
 
     res.on('close', cleanup);
     return cleanup;
