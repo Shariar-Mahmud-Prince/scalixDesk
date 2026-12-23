@@ -246,6 +246,39 @@
   overflow-y: auto;
   padding: 6px 8px 10px;
 }
+.notion-editor-sheet {
+  border-radius: 0;
+  border: 0;
+  background: transparent;
+}
+.notion-editor-sheet:focus-within {
+  border-color: transparent;
+  box-shadow: none;
+}
+.dark .notion-editor-sheet {
+  border-color: transparent;
+  background: transparent;
+}
+.dark .notion-editor-sheet:focus-within {
+  border-color: transparent;
+  box-shadow: none;
+}
+.notion-editor-sheet .notion-toolbar {
+  border-top: 1px solid #e2e8f0;
+  padding: 8px 20px;
+}
+.dark .notion-editor-sheet .notion-toolbar {
+  border-top-color: #1e293b;
+}
+.notion-editor-sheet .notion-canvas {
+  min-height: 420px;
+  max-height: none;
+  overflow-y: visible;
+  padding: 16px 24px 48px;
+}
+.notion-editor-sheet .notion-footer {
+  padding: 8px 20px;
+}
 .notion-block {
   position: relative;
   border-radius: 8px;
@@ -525,3 +558,68 @@
 .notion-surface mark[data-color="pink"] { background: #fbcfe8; color: inherit; border-radius: 3px; }
 .notion-surface mark[data-color="red"] { background: #fecaca; color: inherit; border-radius: 3px; }
 .dark .notion-surface mark[data-color] { color: #0f172a; }
+
+/* Notion table & image blocks */
+.notion-table-wrap {
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  overflow: hidden;
+  background: #fff;
+}
+.dark .notion-table-wrap {
+  border-color: #334155;
+  background: #020617;
+}
+.notion-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+.notion-table th,
+.notion-table td {
+  border-right: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+.dark .notion-table th,
+.dark .notion-table td {
+  border-color: #1e293b;
+}
+.notion-table th {
+  background: #f8fafc;
+  font-weight: 600;
+  color: #334155;
+}
+.dark .notion-table th {
+  background: #0f172a;
+  color: #e2e8f0;
+}
+.notion-table tr:last-child td { border-bottom: 0; }
+.notion-table th:last-child,
+.notion-table td:last-child { border-right: 0; }
+.notion-table-cell {
+  width: 100%;
+  min-width: 90px;
+  background: transparent;
+  outline: none;
+  font-size: inherit;
+  color: inherit;
+}
+
+@media print {
+  aside,
+  header,
+  nav,
+  .notion-toolbar,
+  .notion-footer,
+  .notion-gutter,
+  .print-hide {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+    color: #0f172a !important;
+  }
+}

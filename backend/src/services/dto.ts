@@ -91,6 +91,12 @@ export const taskInclude = {
     include: { uploadedBy: { select: userSummarySelect } },
     orderBy: { createdAt: 'asc' as const },
   },
+  subtasks: {
+    select: { id: true, isDone: true },
+  },
+  labelLinks: {
+    include: { label: true },
+  },
   _count: { select: { comments: true } },
 } satisfies Prisma.TaskInclude;
 
@@ -119,6 +125,35 @@ export interface TaskAttachmentDTO extends Omit<TaskAttachmentRecord, 'storedNam
   canDelete: boolean;
 }
 
+export interface TaskLabelDTO {
+  id: number;
+  name: string;
+  color: string;
+  projectId: number | null;
+}
+
+export interface TaskSubtaskDTO {
+  id: number;
+  taskId: number;
+  title: string;
+  isDone: boolean;
+  position: number;
+  createdAt: string;
+}
+
+export interface TaskDependencyDTO {
+  id: number;
+  taskId: number;
+  dependsOnId: number;
+  dependsOn: {
+    id: number;
+    title: string;
+    status: TaskStatus;
+    priority: TaskPriority;
+  };
+  createdAt: string;
+}
+
 /** Raw (unmasked) task record. Stored in cache; never sent to clients directly. */
 export interface TaskRecord {
   id: number;
@@ -135,12 +170,17 @@ export interface TaskRecord {
   createdBy: UserSummary;
   project: TaskProjectRef | null;
   attachments: TaskAttachmentRecord[];
+  labels: TaskLabelDTO[];
+  subtaskCount: number;
+  subtaskDoneCount: number;
   commentCount: number;
   createdAt: string;
   updatedAt: string;
 }
 
 export function toTaskRecord(task: TaskRow): TaskRecord {
+  const subtaskCount = task.subtasks.length;
+  const subtaskDoneCount = task.subtasks.filter((s) => s.isDone).length;
   return {
     id: task.id,
     title: task.title,
@@ -167,6 +207,14 @@ export function toTaskRecord(task: TaskRow): TaskRecord {
       uploadedBy: att.uploadedBy,
       createdAt: att.createdAt.toISOString(),
     })),
+    labels: task.labelLinks.map((link) => ({
+      id: link.label.id,
+      name: link.label.name,
+      color: link.label.color,
+      projectId: link.label.projectId,
+    })),
+    subtaskCount,
+    subtaskDoneCount,
     commentCount: task._count.comments,
     createdAt: task.createdAt.toISOString(),
     updatedAt: task.updatedAt.toISOString(),
@@ -200,6 +248,9 @@ export interface TaskView {
   createdBy: UserSummary | null;
   project: TaskProjectRef | null;
   attachments: TaskAttachmentDTO[];
+  labels: TaskLabelDTO[];
+  subtaskCount: number;
+  subtaskDoneCount: number;
   commentCount: number;
   createdAt: string;
   updatedAt: string;
@@ -221,6 +272,7 @@ export interface ProjectListItem {
   memberCount: number;
   taskCount: number;
   doneTaskCount: number;
+  sheetCount: number;
   myRole: ProjectMemberRole | null;
   createdAt: string;
   updatedAt: string;
@@ -244,6 +296,49 @@ export interface ProjectPermissions {
 export interface ProjectDetail extends ProjectListItem {
   members: ProjectMemberDTO[];
   permissions: ProjectPermissions;
+}
+
+export interface ProjectSheetPermissions {
+  canEdit: boolean;
+  canDelete: boolean;
+}
+
+export interface ProjectSheetDTO {
+  id: number;
+  projectId: number;
+  parentId: number | null;
+  title: string;
+  icon: string;
+  content: string;
+  isPinned: boolean;
+  commentCount: number;
+  revisionCount: number;
+  createdById: number | null;
+  updatedById: number | null;
+  createdBy: UserSummary | null;
+  updatedBy: UserSummary | null;
+  createdAt: string;
+  updatedAt: string;
+  permissions: ProjectSheetPermissions;
+}
+
+export interface ProjectSheetRevisionDTO {
+  id: number;
+  sheetId: number;
+  title: string;
+  icon: string;
+  content: string;
+  savedBy: UserSummary | null;
+  createdAt: string;
+}
+
+export interface ProjectSheetCommentDTO {
+  id: number;
+  sheetId: number;
+  content: string;
+  user: UserSummary;
+  createdAt: string;
+  canDelete: boolean;
 }
 
 // ---------------------------------------------------------------------------

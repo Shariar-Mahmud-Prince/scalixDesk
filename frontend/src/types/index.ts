@@ -106,6 +106,35 @@ export interface TaskPermissions {
   canComment: boolean;
 }
 
+export interface TaskLabelDTO {
+  id: number;
+  name: string;
+  color: string;
+  projectId: number | null;
+}
+
+export interface TaskSubtaskDTO {
+  id: number;
+  taskId: number;
+  title: string;
+  isDone: boolean;
+  position: number;
+  createdAt: string;
+}
+
+export interface TaskDependencyDTO {
+  id: number;
+  taskId: number;
+  dependsOnId: number;
+  dependsOn: {
+    id: number;
+    title: string;
+    status: TaskStatus;
+    priority: TaskPriority;
+  };
+  createdAt: string;
+}
+
 export interface TaskView {
   id: number;
   title: string;
@@ -121,6 +150,9 @@ export interface TaskView {
   createdBy: UserSummary | null;
   project: TaskProjectRef | null;
   attachments: TaskAttachmentDTO[];
+  labels?: TaskLabelDTO[];
+  subtaskCount?: number;
+  subtaskDoneCount?: number;
   commentCount: number;
   createdAt: string;
   updatedAt: string;
@@ -138,6 +170,7 @@ export interface ProjectListItem {
   memberCount: number;
   taskCount: number;
   doneTaskCount: number;
+  sheetCount: number;
   myRole: ProjectMemberRole | null;
   createdAt: string;
   updatedAt: string;
@@ -161,6 +194,63 @@ export interface ProjectPermissions {
 export interface ProjectDetail extends ProjectListItem {
   members: ProjectMemberDTO[];
   permissions: ProjectPermissions;
+}
+
+export interface ProjectSheetPermissions {
+  canEdit: boolean;
+  canDelete: boolean;
+}
+
+export interface ProjectSheetDTO {
+  id: number;
+  projectId: number;
+  parentId: number | null;
+  title: string;
+  icon: string;
+  content: string;
+  isPinned: boolean;
+  commentCount: number;
+  revisionCount: number;
+  createdById: number | null;
+  updatedById: number | null;
+  createdBy: UserSummary | null;
+  updatedBy: UserSummary | null;
+  createdAt: string;
+  updatedAt: string;
+  permissions: ProjectSheetPermissions;
+}
+
+export interface ProjectSheetRevisionDTO {
+  id: number;
+  sheetId: number;
+  title: string;
+  icon: string;
+  content: string;
+  savedBy: UserSummary | null;
+  createdAt: string;
+}
+
+export interface ProjectSheetCommentDTO {
+  id: number;
+  sheetId: number;
+  content: string;
+  user: UserSummary;
+  createdAt: string;
+  canDelete: boolean;
+}
+
+export interface ProjectHoursSummaryDTO {
+  totalHours: number;
+  entryCount: number;
+  byMember: Array<{ user: UserSummary; hours: number; entryCount: number }>;
+  byTask: Array<{ taskId: number | null; taskTitle: string; hours: number; entryCount: number }>;
+}
+
+export interface GlobalSearchResponse {
+  projects: Array<{ id: number; name: string; status: ProjectStatus }>;
+  sheets: Array<{ id: number; projectId: number; title: string; icon: string; projectName: string }>;
+  tasks: Array<{ id: number; title: string; status: TaskStatus; priority: TaskPriority; project: { id: number; name: string } | null }>;
+  users: UserSummary[];
 }
 
 export interface CommentDTO {

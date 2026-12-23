@@ -8,6 +8,28 @@ export const projectMemberParams = z.object({
   id: z.coerce.number().int().positive(),
   userId: z.coerce.number().int().positive(),
 });
+export const projectSheetParams = z.object({
+  id: z.coerce.number().int().positive(),
+  sheetId: z.coerce.number().int().positive(),
+});
+export const projectSheetRevisionParams = z.object({
+  id: z.coerce.number().int().positive(),
+  sheetId: z.coerce.number().int().positive(),
+  revisionId: z.coerce.number().int().positive(),
+});
+export const projectSheetCommentParams = z.object({
+  id: z.coerce.number().int().positive(),
+  sheetId: z.coerce.number().int().positive(),
+  commentId: z.coerce.number().int().positive(),
+});
+export const taskSubtaskParams = z.object({
+  id: z.coerce.number().int().positive(),
+  subtaskId: z.coerce.number().int().positive(),
+});
+export const taskDependencyParams = z.object({
+  id: z.coerce.number().int().positive(),
+  dependsOnId: z.coerce.number().int().positive(),
+});
 export const taskCommentParams = z.object({
   id: z.coerce.number().int().positive(),
   commentId: z.coerce.number().int().positive(),
@@ -192,6 +214,65 @@ export const addMemberSchema = z.object({
 
 export const updateMemberSchema = z.object({
   role: z.nativeEnum(ProjectMemberRole),
+});
+
+export const SHEET_CONTENT_MAX = 100000;
+
+export const createProjectSheetSchema = z.object({
+  title: trimmed(1, 200).default('Untitled Sheet'),
+  icon: z.string().trim().min(1).max(16).default('📄'),
+  content: z.string().max(SHEET_CONTENT_MAX).default(''),
+  isPinned: z.boolean().default(false),
+  parentId: z.number().int().positive().nullable().optional(),
+});
+
+export const updateProjectSheetSchema = z
+  .object({
+    title: trimmed(1, 200).optional(),
+    icon: z.string().trim().min(1).max(16).optional(),
+    content: z.string().max(SHEET_CONTENT_MAX).optional(),
+    isPinned: z.boolean().optional(),
+    parentId: z.number().int().positive().nullable().optional(),
+    expectedUpdatedAt: z.string().datetime().optional(),
+    force: z.boolean().optional(),
+  })
+  .refine(
+    (data) =>
+      data.title !== undefined ||
+      data.icon !== undefined ||
+      data.content !== undefined ||
+      data.isPinned !== undefined ||
+      data.parentId !== undefined,
+    { message: 'No fields to update' },
+  );
+
+export const createSheetCommentSchema = z.object({
+  content: trimmed(1, 5000),
+});
+
+export const createSubtaskSchema = z.object({
+  title: trimmed(1, 255),
+});
+
+export const updateSubtaskSchema = z
+  .object({
+    title: trimmed(1, 255).optional(),
+    isDone: z.boolean().optional(),
+  })
+  .refine((data) => data.title !== undefined || data.isDone !== undefined, { message: 'No fields to update' });
+
+export const addDependencySchema = z.object({
+  dependsOnId: z.number().int().positive(),
+});
+
+export const createLabelSchema = z.object({
+  name: trimmed(1, 50),
+  color: hexColor.default('#6366f1'),
+  projectId: z.number().int().positive().nullable().optional(),
+});
+
+export const setTaskLabelsSchema = z.object({
+  labelIds: z.array(z.number().int().positive()).max(20),
 });
 
 // ---------------------------------------------------------------------------

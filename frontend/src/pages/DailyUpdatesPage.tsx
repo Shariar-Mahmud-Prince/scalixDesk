@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Clock, Clapperboard, ExternalLink, MessageSquareText, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CheckCircle2, Clock, Clapperboard, Download, ExternalLink, MessageSquareText, Pencil, Plus, Trash2 } from 'lucide-react';
 import { boardsApi, projectsApi, usersApi, workLogsApi } from '../api/client';
 import { Modal } from '../components/ui/Modal';
 import { Avatar } from '../components/ui/Avatar';
@@ -313,6 +313,32 @@ export function DailyUpdatesPage() {
   const canEdit = (entry: WorkLogEntryDTO) => isAdmin || entry.userId === user?.id;
   const rangeLabel = logsQuery.data ? `${formatLogDate(logsQuery.data.from)} – ${formatLogDate(logsQuery.data.to)}` : 'Last 14 days';
 
+  const handleExportCsv = () => {
+    const csvEscape = (v: string | number | null | undefined) => {
+      const s = v === null || v === undefined ? '' : String(v);
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const header = ['Date', 'Member', 'Project / Product', 'Task', 'Hours', 'Notes', 'Video URL', 'Task URL'];
+    const rows = entries.map((e) => [
+      e.workDate,
+      e.user.name,
+      e.project?.name ?? e.productName,
+      e.taskTitle,
+      e.hours,
+      e.notes ?? '',
+      e.videoUrl ?? '',
+      e.taskUrl ?? '',
+    ]);
+    const csv = [header, ...rows].map((row) => row.map(csvEscape).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `work-logs-${logsQuery.data?.from ?? 'export'}-to-${logsQuery.data?.to ?? 'now'}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -324,6 +350,16 @@ export function DailyUpdatesPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {entries.length > 0 && (
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export CSV
+            </button>
+          )}
           <Link
             to="/team-chat"
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"

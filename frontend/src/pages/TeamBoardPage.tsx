@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, ShieldAlert, Users } from 'lucide-react';
-import { boardsApi, tasksApi } from '../api/client';
+import { boardsApi, labelsApi, tasksApi } from '../api/client';
 import { useAuthStore } from '../store/auth.store';
 import { useUIStore } from '../store/ui.store';
 import { getErrorMessage } from '../lib/api';
@@ -9,6 +9,7 @@ import { STATUS_META } from '../lib/format';
 import { TaskFilterBar, type TaskFilters, type ViewMode } from '../components/tasks/TaskFilterBar';
 import { MemberBoardView } from '../components/tasks/MemberBoardView';
 import { TaskTableView } from '../components/tasks/TaskTableView';
+import { TaskCalendarView } from '../components/tasks/TaskCalendarView';
 import type { TaskStatus, TaskView, UserDTO, UserSummary } from '../types';
 import { descriptionToPlain } from '../components/editor/model';
 
@@ -30,6 +31,12 @@ export function TeamBoardPage() {
     priority: 'ALL',
     createdById: 'ALL',
     department: 'ALL',
+    labelId: 'ALL',
+  });
+
+  const { data: labels = [] } = useQuery({
+    queryKey: ['labels', 'all'],
+    queryFn: () => labelsApi.list(),
   });
 
   const { data, isLoading, error } = useQuery({
@@ -150,6 +157,9 @@ export function TeamBoardPage() {
       if (filters.status !== 'ALL' && t.status !== filters.status) return false;
       if (filters.priority !== 'ALL' && t.priority !== filters.priority) return false;
       if (filters.createdById !== 'ALL' && t.createdById !== filters.createdById) return false;
+      if (filters.labelId && filters.labelId !== 'ALL') {
+        if (!(t.labels ?? []).some((l) => l.id === filters.labelId)) return false;
+      }
       if (q) {
         const hay = `${t.title} ${descriptionToPlain(t.description)} ${t.project?.name ?? ''} ${t.assignedTo.name} ${t.createdBy?.name ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -214,7 +224,7 @@ export function TeamBoardPage() {
         </button>
       </div>
 
-      {/* Filters + Board/Table Switcher */}
+      {/* Filters + Board/Table/Calendar Switcher */}
       <TaskFilterBar
         viewMode={viewMode}
         onViewModeChange={setViewMode}
@@ -222,11 +232,15 @@ export function TeamBoardPage() {
         onFiltersChange={setFilters}
         creators={creators}
         departments={departments}
+        labels={labels}
+        presetKey="team-board"
         totalCount={tasks.length}
         filteredCount={filteredTasks.length}
       />
 
-      {viewMode === 'board' ? (
+      {viewMode === 'calendar' ? (
+        <TaskCalendarView tasks={filteredTasks} onSelectTask={(task) => openTaskDrawer(task.id)} />
+      ) : viewMode === 'board' ? (
         <MemberBoardView
           members={visibleMembers}
           tasks={filteredTasks}

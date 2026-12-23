@@ -96,8 +96,12 @@ model User {
   notifications       Notification[]
   activityLogs        ActivityLog[]
   refreshTokens       RefreshToken[]
-  createdSecrets      SecretItem[]     @relation("SecretCreator")
-  updatedSecrets      SecretItem[]     @relation("SecretUpdater")
+  createdSecrets      SecretItem[]           @relation("SecretCreator")
+  updatedSecrets      SecretItem[]           @relation("SecretUpdater")
+  createdSheets       ProjectSheet[]         @relation("ProjectSheetCreator")
+  updatedSheets       ProjectSheet[]         @relation("ProjectSheetUpdater")
+  sheetRevisions      ProjectSheetRevision[] @relation("SheetRevisionAuthor")
+  sheetComments       ProjectSheetComment[]  @relation("SheetCommentAuthor")
 
   @@index([department])
   @@index([isActive])
@@ -117,6 +121,8 @@ model Project {
   members   ProjectMember[]
   tasks     Task[]
   workLogs  WorkLogEntry[]
+  sheets    ProjectSheet[]
+  labels    TaskLabel[]
 
   @@index([createdById])
   @@index([status])
@@ -155,9 +161,13 @@ model Task {
   assignedTo  User             @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
   createdBy   User             @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Restrict)
   project     Project?         @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  comments    TaskComment[]
-  attachments TaskAttachment[]
-  workLogs    WorkLogEntry[]
+  comments     TaskComment[]
+  attachments  TaskAttachment[]
+  workLogs     WorkLogEntry[]
+  subtasks     TaskSubtask[]
+  dependencies TaskDependency[] @relation("TaskDependencies")
+  dependents   TaskDependency[] @relation("TaskDependents")
+  labelLinks   TaskLabelLink[]
 
   @@index([assignedToId])
   @@index([createdById])
@@ -408,4 +418,117 @@ model SecretItem {
   @@index([createdById])
   @@index([updatedAt])
   @@map("secret_items")
+}
+
+model ProjectSheet {
+  id          Int      @id @default(autoincrement())
+  projectId   Int      @map("project_id")
+  parentId    Int?     @map("parent_id")
+  title       String   @db.VarChar(200)
+  icon        String   @default("📄") @db.VarChar(16)
+  content     String   @db.LongText
+  isPinned    Boolean  @default(false) @map("is_pinned")
+  createdById Int?     @map("created_by_id")
+  updatedById Int?     @map("updated_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  project   Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent    ProjectSheet?          @relation("SheetHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children  ProjectSheet[]         @relation("SheetHierarchy")
+  createdBy User?                  @relation("ProjectSheetCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy User?                  @relation("ProjectSheetUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  revisions ProjectSheetRevision[]
+  comments  ProjectSheetComment[]
+
+  @@index([projectId, isPinned, updatedAt])
+  @@index([parentId])
+  @@index([createdById])
+  @@index([updatedById])
+  @@map("project_sheets")
+}
+
+model ProjectSheetRevision {
+  id        Int      @id @default(autoincrement())
+  sheetId   Int      @map("sheet_id")
+  title     String   @db.VarChar(200)
+  icon      String   @default("📄") @db.VarChar(16)
+  content   String   @db.LongText
+  savedById Int?     @map("saved_by_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  sheet   ProjectSheet @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  savedBy User?        @relation("SheetRevisionAuthor", fields: [savedById], references: [id], onDelete: SetNull)
+
+  @@index([sheetId, createdAt])
+  @@map("project_sheet_revisions")
+}
+
+model ProjectSheetComment {
+  id        Int      @id @default(autoincrement())
+  sheetId   Int      @map("sheet_id")
+  userId    Int      @map("user_id")
+  content   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  sheet ProjectSheet @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  user  User         @relation("SheetCommentAuthor", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([sheetId, createdAt])
+  @@index([userId])
+  @@map("project_sheet_comments")
+}
+
+model TaskSubtask {
+  id        Int      @id @default(autoincrement())
+  taskId    Int      @map("task_id")
+  title     String   @db.VarChar(255)
+  isDone    Boolean  @default(false) @map("is_done")
+  position  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, position])
+  @@map("task_subtasks")
+}
+
+model TaskDependency {
+  id          Int      @id @default(autoincrement())
+  taskId      Int      @map("task_id")
+  dependsOnId Int      @map("depends_on_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  task      Task @relation("TaskDependencies", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOn Task @relation("TaskDependents", fields: [dependsOnId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, dependsOnId])
+  @@index([dependsOnId])
+  @@map("task_dependencies")
+}
+
+model TaskLabel {
+  id        Int      @id @default(autoincrement())
+  name      String   @db.VarChar(50)
+  color     String   @default("#6366f1") @db.VarChar(16)
+  projectId Int?     @map("project_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  project Project?        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks   TaskLabelLink[]
+
+  @@index([projectId])
+  @@map("task_labels")
+}
+
+model TaskLabelLink {
+  taskId  Int @map("task_id")
+  labelId Int @map("label_id")
+
+  task  Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  label TaskLabel @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, labelId])
+  @@index([labelId])
+  @@map("task_label_links")
 }

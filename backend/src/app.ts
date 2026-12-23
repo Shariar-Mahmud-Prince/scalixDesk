@@ -24,6 +24,8 @@ import notificationsRoutes from './routes/notifications.routes';
 import dailyUpdatesRoutes from './routes/daily-updates.routes';
 import workLogsRoutes from './routes/work-logs.routes';
 import secretSpaceRoutes from './routes/secret-space.routes';
+import labelsRoutes from './routes/labels.routes';
+import eventsRoutes from './routes/events.routes';
 import { apiRateLimit } from './middleware/rateLimits';
 
 export function createApp() {
@@ -103,6 +105,7 @@ export function createApp() {
   // Public routes
   app.use('/api/health', healthRoutes);
   app.use('/api/auth', authRoutes);
+  app.use('/api/events', eventsRoutes);
 
   // Protected routes
   app.use('/api/users', authenticate, usersRoutes);
@@ -110,6 +113,7 @@ export function createApp() {
   app.use('/api/boards', authenticate, boardsRoutes);
   app.use('/api/projects', authenticate, projectsRoutes);
   app.use('/api/tasks', authenticate, tasksRoutes);
+  app.use('/api/labels', authenticate, labelsRoutes);
   app.use('/api/dashboard', authenticate, dashboardRoutes);
   app.use('/api/workspace', authenticate, workspaceRoutes);
   app.use('/api/notifications', authenticate, notificationsRoutes);

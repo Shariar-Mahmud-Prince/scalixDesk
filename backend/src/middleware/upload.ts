@@ -100,10 +100,12 @@ export const UPLOADS_ROOT = path.resolve(process.cwd(), 'uploads');
 const AVATARS_DIR = path.join(UPLOADS_ROOT, 'avatars');
 const LOGOS_DIR = path.join(UPLOADS_ROOT, 'logos');
 export const TASKS_UPLOADS_DIR = path.join(UPLOADS_ROOT, 'tasks');
+export const SHEETS_UPLOADS_DIR = path.join(UPLOADS_ROOT, 'sheets');
 
 fs.mkdirSync(AVATARS_DIR, { recursive: true });
 fs.mkdirSync(LOGOS_DIR, { recursive: true });
 fs.mkdirSync(TASKS_UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(SHEETS_UPLOADS_DIR, { recursive: true });
 
 export type ImageVerdict =
   | { ok: true; extension: string; mimeType: string }
@@ -269,6 +271,7 @@ export const taskAttachmentsUpload = createImageUploader(
   TASK_MAX_BYTES,
   TASK_MAX_FILES_PER_REQUEST,
 );
+export const sheetImageUpload = createImageUploader(SHEETS_UPLOADS_DIR, 'sheet', TASK_MAX_BYTES, 1);
 
 export const IMAGE_UPLOAD_HINT = IMAGE_HINT;
 

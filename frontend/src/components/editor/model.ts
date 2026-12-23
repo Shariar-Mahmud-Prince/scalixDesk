@@ -57,7 +57,9 @@ export type BlockType =
   | 'quote'
   | 'callout'
   | 'divider'
-  | 'code';
+  | 'code'
+  | 'table'
+  | 'image';
 
 export interface EditorBlock {
   id: string;
@@ -73,6 +75,12 @@ export interface EditorBlock {
   color: string;
   bg: string;
   lang: string;
+  /** Table rows (first row is header) when `type` is `table`. */
+  rows: string[][];
+  /** Image URL when `type` is `image`. */
+  src: string;
+  /** Image caption when `type` is `image`. */
+  caption: string;
 }
 
 export interface SlashCommand {
@@ -96,6 +104,8 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { type: 'callout', label: 'Callout', description: 'A highlighted note', keywords: 'callout note tip warning aside', group: 'Basic' },
   { type: 'divider', label: 'Divider', description: 'A horizontal line', keywords: 'divider hr line ---', group: 'Basic' },
   { type: 'code', label: 'Code', description: 'A code block', keywords: 'code snippet pre', group: 'Media' },
+  { type: 'table', label: 'Table', description: 'A simple editable grid', keywords: 'table grid spreadsheet columns rows', group: 'Media' },
+  { type: 'image', label: 'Image', description: 'Upload or embed an image', keywords: 'image photo picture screenshot img', group: 'Media' },
 ];
 
 const COLOR_IDS = new Set<string>(TEXT_COLORS.map((c) => c.id).filter((id) => id !== 'default'));
@@ -109,10 +119,27 @@ export function createId(): string {
   return `b${idCounter.toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
 
+export function safeImageSrc(src: string | null | undefined): string | null {
+  if (!src) return null;
+  const trimmed = src.trim();
+  if (/^\/uploads\/[^\s"]+$/i.test(trimmed)) return trimmed;
+  if (/^https?:\/\/[^\s"]+$/i.test(trimmed)) return trimmed;
+  return null;
+}
+
 export function createBlock(partial: Partial<EditorBlock> = {}): EditorBlock {
+  const type = partial.type ?? 'paragraph';
+  const defaultRows =
+    type === 'table'
+      ? [
+          ['Column 1', 'Column 2', 'Column 3'],
+          ['', '', ''],
+          ['', '', ''],
+        ]
+      : [];
   return {
     id: partial.id ?? createId(),
-    type: partial.type ?? 'paragraph',
+    type,
     html: partial.html ?? '',
     body: partial.body ?? '',
     indent: clampIndent(partial.indent ?? 0),
@@ -122,6 +149,9 @@ export function createBlock(partial: Partial<EditorBlock> = {}): EditorBlock {
     color: partial.color && COLOR_IDS.has(partial.color) ? partial.color : '',
     bg: partial.bg && COLOR_IDS.has(partial.bg) ? partial.bg : '',
     lang: partial.lang && LANG_IDS.has(partial.lang) ? partial.lang : '',
+    rows: partial.rows && partial.rows.length > 0 ? partial.rows : defaultRows,
+    src: partial.src ?? '',
+    caption: partial.caption ?? '',
   };
 }
 
@@ -250,6 +280,22 @@ function renderBlock(block: EditorBlock): string {
       const lang = block.lang && LANG_IDS.has(block.lang) ? ` data-lang="${block.lang}"` : '';
       return `<pre${lang}><code>${escapeHtml(block.html)}</code></pre>`;
     }
+    case 'table': {
+      const rows = block.rows.length > 0 ? block.rows : [['Column 1', 'Column 2'], ['', '']];
+      const [header, ...bodyRows] = rows;
+      const headHtml = `<thead><tr>${header.map((cell) => `<th>${escapeHtml(cell)}</th>`).join('')}</tr></thead>`;
+      const bodyHtml = `<tbody>${bodyRows
+        .map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`)
+        .join('')}</tbody>`;
+      return `<table data-table="1">${headHtml}${bodyHtml}</table>`;
+    }
+    case 'image': {
+      const src = safeImageSrc(block.src);
+      if (!src) return '';
+      const cap = block.caption.trim();
+      const capHtml = cap ? `<figcaption>${escapeHtml(cap)}</figcaption>` : '';
+      return `<figure data-image="1"><img src="${escapeAttr(src)}" alt="${escapeAttr(cap || 'Embedded image')}">${capHtml}</figure>`;
+    }
     case 'divider':
       return '<hr>';
     default:
@@ -333,6 +379,19 @@ function elementToBlocks(el: HTMLElement): EditorBlock[] {
     const lang = el.getAttribute('data-lang') ?? '';
     return [createBlock({ type: 'code', html: el.textContent ?? '', lang })];
   }
+  if (tag === 'TABLE') {
+    const trList = Array.from(el.querySelectorAll('tr'));
+    const rows = trList
+      .map((tr) => Array.from(tr.children).map((cell) => cell.textContent ?? ''))
+      .filter((r) => r.length > 0);
+    return [createBlock({ type: 'table', rows: rows.length > 0 ? rows : undefined })];
+  }
+  if (tag === 'FIGURE') {
+    const img = el.querySelector('img');
+    const src = safeImageSrc(img?.getAttribute('src')) ?? '';
+    const caption = el.querySelector('figcaption')?.textContent ?? img?.getAttribute('alt') ?? '';
+    return [createBlock({ type: 'image', src, caption })];
+  }
   if (tag === 'HR') return [createBlock({ type: 'divider' })];
   if (tag === 'P') return [createBlock({ type: 'paragraph', html: sanitizeInline(el.innerHTML), color, bg })];
 
@@ -376,11 +435,87 @@ export function filterCommands(query: string): SlashCommand[] {
 
 export function wordCount(blocks: EditorBlock[]): number {
   const text = blocks
-    .map((block) => `${block.type === 'code' ? block.html : htmlToText(block.html)} ${htmlToText(block.body)}`)
+    .map((block) => {
+      if (block.type === 'table') return block.rows.flat().join(' ');
+      if (block.type === 'image') return block.caption;
+      return `${block.type === 'code' ? block.html : htmlToText(block.html)} ${htmlToText(block.body)}`;
+    })
     .join(' ')
     .trim();
   if (!text) return 0;
   return text.split(/\s+/).length;
+}
+
+/** Converts editor blocks into clean GitHub-Flavored Markdown for export. */
+export function blocksToMarkdown(blocks: EditorBlock[], title?: string): string {
+  const lines: string[] = [];
+  if (title?.trim()) {
+    lines.push(`# ${title.trim()}`, '');
+  }
+  blocks.forEach((block, index) => {
+    const text = block.type === 'code' ? block.html : htmlToText(block.html);
+    const pad = '  '.repeat(block.indent);
+    switch (block.type) {
+      case 'h1':
+        lines.push(`# ${text}`, '');
+        break;
+      case 'h2':
+        lines.push(`## ${text}`, '');
+        break;
+      case 'h3':
+        lines.push(`### ${text}`, '');
+        break;
+      case 'bullet':
+        lines.push(`${pad}- ${text}`);
+        break;
+      case 'numbered': {
+        const marker = markerFor(blocks, index) ?? '1.';
+        lines.push(`${pad}${marker} ${text}`);
+        break;
+      }
+      case 'todo':
+        lines.push(`${pad}- [${block.checked ? 'x' : ' '}] ${text}`);
+        break;
+      case 'toggle':
+        lines.push(`<details><summary>${text}</summary>\n\n${htmlToText(block.body)}\n\n</details>`, '');
+        break;
+      case 'quote':
+        lines.push(`> ${text}`, '');
+        break;
+      case 'callout':
+        lines.push(`> ${block.emoji} ${text}`, '');
+        break;
+      case 'divider':
+        lines.push('---', '');
+        break;
+      case 'code':
+        lines.push(`\`\`\`${block.lang}`, block.html, '```', '');
+        break;
+      case 'table': {
+        const rows = block.rows;
+        if (rows.length > 0) {
+          const esc = (c: string) => c.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+          lines.push(`| ${rows[0].map(esc).join(' | ')} |`);
+          lines.push(`| ${rows[0].map(() => '---').join(' | ')} |`);
+          for (const row of rows.slice(1)) {
+            lines.push(`| ${row.map(esc).join(' | ')} |`);
+          }
+          lines.push('');
+        }
+        break;
+      }
+      case 'image': {
+        if (block.src) {
+          lines.push(`![${block.caption || 'image'}](${block.src})`, '');
+        }
+        break;
+      }
+      default:
+        lines.push(text, '');
+        break;
+    }
+  });
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }
 
 const LIST_TYPES = new Set<BlockType>(['bullet', 'numbered', 'todo']);

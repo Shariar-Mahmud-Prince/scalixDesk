@@ -235,4 +235,78 @@ router.get(
   }),
 );
 
+/** Global command-palette search across accessible projects, planning sheets, tasks, and users. */
+router.get(
+  '/search',
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (q.length < 1) {
+      res.json({ projects: [], sheets: [], tasks: [], users: [] });
+      return;
+    }
+
+    const viewerCtx = await getViewerContext(user);
+    const accessibleIds = [...viewerCtx.accessibleProjectIds];
+
+    const projectFilter: Prisma.ProjectWhereInput =
+      user.role === Role.ADMIN ? {} : { id: { in: accessibleIds.length > 0 ? accessibleIds : [-1] } };
+
+    const taskScope: Prisma.TaskWhereInput =
+      user.role === Role.ADMIN
+        ? {}
+        : {
+            OR: [
+              { projectId: null },
+              { assignedToId: user.id },
+              { createdById: user.id },
+              ...(accessibleIds.length > 0 ? [{ projectId: { in: accessibleIds } }] : []),
+            ],
+          };
+
+    const [projects, sheets, tasks, users] = await Promise.all([
+      prisma.project.findMany({
+        where: { ...projectFilter, name: { contains: q } },
+        select: { id: true, name: true, status: true },
+        orderBy: { updatedAt: 'desc' },
+        take: 6,
+      }),
+      prisma.projectSheet.findMany({
+        where: {
+          projectId: user.role === Role.ADMIN ? undefined : { in: accessibleIds.length > 0 ? accessibleIds : [-1] },
+          title: { contains: q },
+        },
+        select: { id: true, projectId: true, title: true, icon: true, project: { select: { name: true } } },
+        orderBy: { updatedAt: 'desc' },
+        take: 6,
+      }),
+      prisma.task.findMany({
+        where: { AND: [taskScope, { title: { contains: q } }] },
+        select: { id: true, title: true, status: true, priority: true, project: { select: { id: true, name: true } } },
+        orderBy: { updatedAt: 'desc' },
+        take: 8,
+      }),
+      prisma.user.findMany({
+        where: { isActive: true, OR: [{ name: { contains: q } }, { email: { contains: q } }] },
+        select: userSummarySelect,
+        orderBy: { name: 'asc' },
+        take: 6,
+      }),
+    ]);
+
+    res.json({
+      projects,
+      sheets: sheets.map((s) => ({
+        id: s.id,
+        projectId: s.projectId,
+        title: s.title,
+        icon: s.icon,
+        projectName: s.project.name,
+      })),
+      tasks,
+      users,
+    });
+  }),
+);
+
 export default router;

@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { isBlankParagraph, isRichDescription, markerFor, parseDescription, sanitizeInline, type EditorBlock } from './model';
+import { resolveMediaUrl } from '../../lib/api';
 
 function InlineHtml({ html }: { html: string }) {
   const safe = sanitizeInline(html);
@@ -23,6 +24,42 @@ function ReadBlock({ block, marker }: { block: EditorBlock; marker: string | nul
           <code>{block.html}</code>
         </pre>
       </div>
+    );
+  }
+
+  if (block.type === 'table' && block.rows.length > 0) {
+    const [head, ...body] = block.rows;
+    return (
+      <div className="notion-table-wrap my-2 overflow-x-auto">
+        <table className="notion-table">
+          <thead>
+            <tr>
+              {head.map((cell, ci) => (
+                <th key={ci}>{cell}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {body.map((row, ri) => (
+              <tr key={ri}>
+                {row.map((cell, ci) => (
+                  <td key={ci}>{cell}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  if (block.type === 'image' && block.src) {
+    const resolved = block.src.startsWith('/uploads/') ? resolveMediaUrl(block.src) ?? block.src : block.src;
+    return (
+      <figure className="notion-image-block my-3">
+        <img src={resolved} alt={block.caption || 'Embedded image'} className="max-h-[420px] rounded-lg border border-slate-200 object-contain dark:border-slate-700" />
+        {block.caption && <figcaption className="mt-1.5 text-xs text-slate-500">{block.caption}</figcaption>}
+      </figure>
     );
   }
 

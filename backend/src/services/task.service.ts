@@ -5,6 +5,7 @@ import { taskInclude, toTaskRecord, type TaskPermissions, type TaskRecord, type 
 import { getAccessibleProjectIds } from './project.service';
 import { getSettings, type SystemSettings } from './settings.service';
 import { invalidate } from './invalidation';
+import { realtime } from './realtime.service';
 import type { AuthUser } from '../types/auth';
 
 export const POSITION_GAP = 1024;
@@ -84,6 +85,9 @@ export function presentTask(viewer: AuthUser, record: TaskRecord, accessibleProj
       createdBy: null,
       project: null,
       attachments: [],
+      labels: [],
+      subtaskCount: 0,
+      subtaskDoneCount: 0,
       commentCount: 0,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
@@ -203,4 +207,5 @@ export async function invalidateForTaskChange(before: Pick<TaskRecord, 'assigned
     assigneeIds: [before?.assignedToId, after?.assignedToId],
     projectIds: [before?.projectId, after?.projectId],
   });
+  realtime.emit('tasks.changed', { projectId: after?.projectId ?? before?.projectId ?? undefined });
 }

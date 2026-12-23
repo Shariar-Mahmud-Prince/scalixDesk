@@ -44,6 +44,8 @@ import { AssignTaskModal } from '../tasks/AssignTaskModal';
 import { TaskDetailDrawer } from '../tasks/TaskDetailDrawer';
 import { CreateProjectModal } from '../projects/CreateProjectModal';
 import { ChangePasswordModal } from '../auth/ChangePasswordModal';
+import { CommandPalette } from './CommandPalette';
+import { useRealtimeSync } from '../../lib/realtime';
 import type { PersistedNotificationDTO, UserDTO } from '../../types';
 
 export function AppLayout() {
@@ -70,6 +72,20 @@ export function AppLayout() {
   const [boardSearch, setBoardSearch] = useState('');
   const [collapsedDepts, setCollapsedDepts] = useState<Record<string, boolean>>({});
   const [projectsSheetOpen, setProjectsSheetOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+
+  useRealtimeSync();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const { data: users = [] } = useQuery({
     queryKey: ['users'],
@@ -511,6 +527,20 @@ export function AppLayout() {
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
+              onClick={() => setCmdOpen(true)}
+              title="Command Palette (Ctrl+K)"
+              aria-label="Open command palette"
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200/80 bg-white px-2.5 text-xs font-medium text-slate-500 shadow-2xs transition hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Search...</span>
+              <kbd className="hidden rounded border border-slate-200 bg-slate-100 px-1 py-0.5 font-sans text-[10px] font-semibold text-slate-500 md:inline dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
+                Ctrl K
+              </kbd>
+            </button>
+
+            <button
+              type="button"
               onClick={handleToggleTheme}
               className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-600 shadow-2xs transition hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
               title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
@@ -705,6 +735,7 @@ export function AppLayout() {
       <TaskDetailDrawer />
       <CreateProjectModal />
       <ChangePasswordModal />
+      <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
     </div>
   );
 }

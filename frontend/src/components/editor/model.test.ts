@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  blocksToMarkdown,
   createBlock,
   descriptionToPlain,
   parseDescription,
@@ -74,5 +75,38 @@ describe('task description document', () => {
     expect(plain).toContain('☐ Left');
     expect(plain).toContain('a < b');
     expect(plain).not.toContain('<pre');
+  });
+
+  it('round-trips table and image blocks and exports to Markdown', () => {
+    const blocks = [
+      createBlock({ type: 'h2', html: 'Roadmap' }),
+      createBlock({
+        type: 'table',
+        rows: [
+          ['Phase', 'Owner'],
+          ['Design', 'Leo'],
+        ],
+      }),
+      createBlock({
+        type: 'image',
+        src: '/uploads/sheets/wireframe.png',
+        caption: 'Homepage wireframe',
+      }),
+    ];
+
+    const stored = serializeBlocks(blocks);
+    const parsed = parseDescription(stored);
+    expect(parsed.map((b) => b.type)).toEqual(['h2', 'table', 'image']);
+    expect(parsed[1].rows).toEqual([
+      ['Phase', 'Owner'],
+      ['Design', 'Leo'],
+    ]);
+    expect(parsed[2].src).toBe('/uploads/sheets/wireframe.png');
+    expect(parsed[2].caption).toBe('Homepage wireframe');
+
+    const md = blocksToMarkdown(parsed, 'Q1 Plan');
+    expect(md).toContain('# Q1 Plan');
+    expect(md).toContain('| Phase | Owner |');
+    expect(md).toContain('![Homepage wireframe](/uploads/sheets/wireframe.png)');
   });
 });

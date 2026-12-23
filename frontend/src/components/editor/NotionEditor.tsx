@@ -21,6 +21,7 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Image as ImageIcon,
   Italic,
   Lightbulb,
   Link2,
@@ -33,10 +34,13 @@ import {
   RemoveFormatting,
   SquareCode,
   Strikethrough,
+  Table as TableIcon,
   TextQuote,
   Type,
   Underline,
+  Upload,
 } from 'lucide-react';
+import { resolveMediaUrl } from '../../lib/api';
 import {
   CALLOUT_EMOJIS,
   CODE_LANGS,
@@ -53,6 +57,7 @@ import {
   markerFor,
   parseDescription,
   safeHref,
+  safeImageSrc,
   serializeBlocks,
   wordCount,
   type BlockType,
@@ -64,6 +69,10 @@ interface NotionEditorProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  variant?: 'compact' | 'sheet';
+  maxLength?: number;
+  onUploadImage?: (file: File) => Promise<string>;
+  onConvertTodoToTask?: (text: string) => void;
 }
 
 interface CaretTarget {
@@ -103,6 +112,8 @@ const COMMAND_ICON: Record<BlockType, ReactNode> = {
   callout: <Lightbulb className="h-4 w-4" />,
   divider: <Minus className="h-4 w-4" />,
   code: <SquareCode className="h-4 w-4" />,
+  table: <TableIcon className="h-4 w-4" />,
+  image: <ImageIcon className="h-4 w-4" />,
 };
 
 function textBeforeCaret(el: HTMLElement): string {
@@ -276,7 +287,15 @@ const Editable = forwardRef<EditableHandle, {
   }
 });
 
-export function NotionEditor({ value, onChange, placeholder = "Write, or type '/' for commands" }: NotionEditorProps) {
+export function NotionEditor({
+  value,
+  onChange,
+  placeholder = "Write, or type '/' for commands",
+  variant = 'compact',
+  maxLength = DESCRIPTION_MAX,
+  onUploadImage,
+  onConvertTodoToTask,
+}: NotionEditorProps) {
   const [blocks, setBlocks] = useState<EditorBlock[]>(() => parseDescription(value));
   const [slash, setSlash] = useState<{ blockId: string; query: string; index: number; top: number; left: number } | null>(null);
   const [bubble, setBubble] = useState<{ top: number; left: number } | null>(null);
@@ -327,7 +346,7 @@ export function NotionEditor({ value, onChange, placeholder = "Write, or type '/
     setBlocks(next);
     const serialized = serializeBlocks(next);
     emitted.current = serialized;
-    setTooLong(serialized.length > DESCRIPTION_MAX);
+    setTooLong(serialized.length > maxLength);
     onChange(serialized);
   };
 
@@ -947,7 +966,7 @@ export function NotionEditor({ value, onChange, placeholder = "Write, or type '/
   );
 
   return (
-    <div ref={shellRef} className="notion-editor notion-surface">
+    <div ref={shellRef} className={`notion-editor notion-surface ${variant === 'sheet' ? 'notion-editor-sheet' : ''}`}>
       <div className="notion-toolbar" onMouseDown={(event) => event.preventDefault()}>
         <div className="notion-toolbar-row">
           {chip('Text', 'Text', 'paragraph')}
@@ -964,6 +983,8 @@ export function NotionEditor({ value, onChange, placeholder = "Write, or type '/
           {chip('Callout', 'Callout', 'callout')}
           {chip('—', 'Divider', 'divider')}
           {chip('Code', 'Code block', 'code')}
+          {chip('Table', 'Table', 'table')}
+          {chip('Image', 'Image', 'image')}
         </div>
         <div className="notion-toolbar-row">
           {tool('Bold · Ctrl+B', marks.bold, () => format('bold'), <Bold className="h-3.5 w-3.5" />)}
@@ -1008,6 +1029,10 @@ export function NotionEditor({ value, onChange, placeholder = "Write, or type '/
             }}
             onEmojiOpen={() => setEmojiFor((current) => (current === block.id ? null : block.id))}
             onLang={(lang) => patchBlock(block.id, { lang })}
+            onUpdateRows={(rows) => patchBlock(block.id, { rows })}
+            onUpdateImage={(partial) => patchBlock(block.id, partial)}
+            onUploadImage={onUploadImage}
+            onConvertTodoToTask={onConvertTodoToTask}
             onInsert={() => insertAfter(block.id)}
             onMenu={(rect) => {
               const pos = placeMenu(rect, 240, 360);
@@ -1268,6 +1293,10 @@ function BlockRow({
   onEmoji,
   onEmojiOpen,
   onLang,
+  onUpdateRows,
+  onUpdateImage,
+  onUploadImage,
+  onConvertTodoToTask,
   onInsert,
   onMenu,
   onDragStart,
@@ -1291,6 +1320,10 @@ function BlockRow({
   onEmoji: (emoji: string) => void;
   onEmojiOpen: () => void;
   onLang: (lang: string) => void;
+  onUpdateRows: (rows: string[][]) => void;
+  onUpdateImage: (partial: { src?: string; caption?: string }) => void;
+  onUploadImage?: (file: File) => Promise<string>;
+  onConvertTodoToTask?: (text: string) => void;
   onInsert: () => void;
   onMenu: (rect: DOMRect) => void;
   onDragStart: () => void;
@@ -1342,6 +1375,15 @@ function BlockRow({
 
       {block.type === 'divider' ? (
         <hr className="notion-hr" />
+      ) : block.type === 'table' ? (
+        <TableBlockEditor rows={block.rows} onChange={onUpdateRows} />
+      ) : block.type === 'image' ? (
+        <ImageBlockEditor
+          src={block.src}
+          caption={block.caption}
+          onChange={onUpdateImage}
+          onUploadImage={onUploadImage}
+        />
       ) : block.type === 'code' ? (
         <div className="notion-code-block">
           <select
@@ -1397,18 +1439,33 @@ function BlockRow({
           )}
           {marker && <span className="notion-marker">{marker}</span>}
           <div className="min-w-0 flex-1">
-            <Editable
-              key={`${block.id}:${block.type}`}
-              ref={(handle) => setRef('html', handle)}
-              initialHtml={block.html}
-              empty={empty}
-              placeholder={placeholder || (block.type === 'toggle' ? 'Toggle' : '')}
-              className={block.checked ? 'notion-struck' : undefined}
-              onInput={() => onInput('html')}
-              onKeyDown={(event) => onKeyDown('html', event)}
-              onPaste={(event) => onPaste('html', event)}
-              onFocus={() => onFocus('html')}
-            />
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <Editable
+                  key={`${block.id}:${block.type}`}
+                  ref={(handle) => setRef('html', handle)}
+                  initialHtml={block.html}
+                  empty={empty}
+                  placeholder={placeholder || (block.type === 'toggle' ? 'Toggle' : '')}
+                  className={block.checked ? 'notion-struck' : undefined}
+                  onInput={() => onInput('html')}
+                  onKeyDown={(event) => onKeyDown('html', event)}
+                  onPaste={(event) => onPaste('html', event)}
+                  onFocus={() => onFocus('html')}
+                />
+              </div>
+              {block.type === 'todo' && onConvertTodoToTask && !empty && (
+                <button
+                  type="button"
+                  title="Convert to project task"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => onConvertTodoToTask(htmlToText(block.html).trim())}
+                  className="print-hide shrink-0 rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 opacity-0 transition group-hover:opacity-100 hover:bg-indigo-100 [.notion-block:hover_&]:opacity-100 [.notion-block:focus-within_&]:opacity-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
+                >
+                  + Task
+                </button>
+              )}
+            </div>
             {block.type === 'toggle' && block.open && (
               <Editable
                 key={`${block.id}:body`}
@@ -1436,5 +1493,217 @@ function BlockRow({
         </div>
       )}
     </div>
+  );
+}
+
+function TableBlockEditor({
+  rows,
+  onChange,
+}: {
+  rows: string[][];
+  onChange: (rows: string[][]) => void;
+}) {
+  const safeRows = rows.length > 0 ? rows : [['Column 1', 'Column 2'], ['', '']];
+  const colCount = safeRows[0]?.length ?? 2;
+
+  const updateCell = (ri: number, ci: number, value: string) => {
+    const next = safeRows.map((row, rIdx) => (rIdx === ri ? row.map((cell, cIdx) => (cIdx === ci ? value : cell)) : row));
+    onChange(next);
+  };
+
+  const addRow = () => onChange([...safeRows, Array.from({ length: colCount }, () => '')]);
+  const removeRow = (ri: number) => {
+    if (safeRows.length <= 2) return;
+    onChange(safeRows.filter((_, idx) => idx !== ri));
+  };
+  const addCol = () => onChange(safeRows.map((row, idx) => [...row, idx === 0 ? `Column ${colCount + 1}` : '']));
+  const removeCol = () => {
+    if (colCount <= 1) return;
+    onChange(safeRows.map((row) => row.slice(0, -1)));
+  };
+
+  return (
+    <div className="my-1.5 space-y-1.5">
+      <div className="notion-table-wrap overflow-x-auto">
+        <table className="notion-table">
+          <thead>
+            <tr>
+              {safeRows[0].map((cell, ci) => (
+                <th key={ci}>
+                  <input
+                    type="text"
+                    value={cell}
+                    placeholder={`Column ${ci + 1}`}
+                    onChange={(e) => updateCell(0, ci, e.target.value)}
+                    className="notion-table-cell font-semibold"
+                  />
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {safeRows.slice(1).map((row, idx) => {
+              const ri = idx + 1;
+              return (
+                <tr key={ri}>
+                  {row.map((cell, ci) => (
+                    <td key={ci}>
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="text"
+                          value={cell}
+                          placeholder="..."
+                          onChange={(e) => updateCell(ri, ci, e.target.value)}
+                          className="notion-table-cell"
+                        />
+                        {ci === row.length - 1 && safeRows.length > 2 && (
+                          <button
+                            type="button"
+                            title="Remove row"
+                            onClick={() => removeRow(ri)}
+                            className="print-hide shrink-0 text-[10px] text-slate-400 hover:text-rose-500"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="print-hide flex items-center gap-2 text-[11px] text-slate-500">
+        <button type="button" onClick={addRow} className="rounded px-1.5 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-800">
+          + Row
+        </button>
+        <button type="button" onClick={addCol} className="rounded px-1.5 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-800">
+          + Column
+        </button>
+        {colCount > 1 && (
+          <button type="button" onClick={removeCol} className="rounded px-1.5 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-800">
+            − Column
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ImageBlockEditor({
+  src,
+  caption,
+  onChange,
+  onUploadImage,
+}: {
+  src: string;
+  caption: string;
+  onChange: (partial: { src?: string; caption?: string }) => void;
+  onUploadImage?: (file: File) => Promise<string>;
+}) {
+  const [urlInput, setUrlInput] = useState(src);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const handleFile = async (file: File | undefined) => {
+    if (!file || !onUploadImage) return;
+    setUploading(true);
+    setError(null);
+    try {
+      const uploadedUrl = await onUploadImage(file);
+      setUrlInput(uploadedUrl);
+      onChange({ src: uploadedUrl });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Upload failed');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  if (!src) {
+    return (
+      <div className="my-1.5 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-900/50">
+        <div className="flex flex-wrap items-center gap-2">
+          {onUploadImage && (
+            <>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => void handleFile(e.target.files?.[0])}
+              />
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => fileRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                {uploading ? 'Uploading...' : 'Upload Image'}
+              </button>
+            </>
+          )}
+          <form
+            className="flex min-w-[200px] flex-1 items-center gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const valid = safeImageSrc(urlInput);
+              if (!valid) {
+                setError('Enter a valid http(s) image URL');
+                return;
+              }
+              setError(null);
+              onChange({ src: valid });
+            }}
+          >
+            <input
+              type="text"
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder="Or paste an image URL (https://...)"
+              className="glass-input h-8 flex-1 px-2.5 text-xs"
+            />
+            <button type="submit" className="glass-btn h-8 px-2.5 text-xs font-semibold">
+              Embed
+            </button>
+          </form>
+        </div>
+        {error && <p className="mt-1.5 text-[11px] text-rose-600">{error}</p>}
+      </div>
+    );
+  }
+
+  const resolved = src.startsWith('/uploads/') ? resolveMediaUrl(src) ?? src : src;
+  return (
+    <figure className="my-2 space-y-1.5">
+      <div className="group/img relative inline-block max-w-full">
+        <img
+          src={resolved}
+          alt={caption || 'Embedded image'}
+          className="max-h-[420px] rounded-xl border border-slate-200 object-contain dark:border-slate-700"
+        />
+        <button
+          type="button"
+          onClick={() => {
+            setUrlInput('');
+            onChange({ src: '' });
+          }}
+          className="print-hide absolute right-2 top-2 rounded-md bg-slate-900/75 px-2 py-1 text-[11px] font-medium text-white opacity-0 transition group-hover/img:opacity-100 hover:bg-slate-900"
+        >
+          Replace
+        </button>
+      </div>
+      <input
+        type="text"
+        value={caption}
+        placeholder="Add a caption..."
+        onChange={(e) => onChange({ caption: e.target.value })}
+        className="block w-full bg-transparent text-xs text-slate-500 placeholder:text-slate-400 focus:outline-none dark:text-slate-400"
+      />
+    </figure>
   );
 }

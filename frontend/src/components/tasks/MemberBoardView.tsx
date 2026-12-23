@@ -122,6 +122,26 @@ function MemberTaskCardBody({
         {task.title}
       </h4>
 
+      {/* Labels & Subtask progress pills */}
+      {((task.labels && task.labels.length > 0) || (task.subtaskCount ?? 0) > 0) && (
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {(task.labels ?? []).slice(0, 3).map((label) => (
+            <span
+              key={label.id}
+              style={{ backgroundColor: `${label.color}1a`, color: label.color }}
+              className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+            >
+              {label.name}
+            </span>
+          ))}
+          {(task.subtaskCount ?? 0) > 0 && (
+            <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              ☑ {task.subtaskDoneCount ?? 0}/{task.subtaskCount}
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Compact Screenshot Thumbnail Strip */}
       {task.attachments && task.attachments.length > 0 && !compact && (
         <div className="mt-2.5 flex items-center gap-1.5">

@@ -61,7 +61,7 @@ export function AssignTaskModal() {
 
   useEffect(() => {
     if (!assignModalOpen) return;
-    setTitle('');
+    setTitle(assignPreset.initialTitle ?? '');
     setDescription('');
     setPriority('MEDIUM');
     setStatus(assignPreset.status ?? 'PENDING');

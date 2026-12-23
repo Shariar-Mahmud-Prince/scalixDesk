@@ -187,6 +187,10 @@ export function formatActivity(entry: ActivityDTO): string {
       return `updated ${meta.memberName ?? 'a member'}'s role in ${name}`;
     case 'project.member_removed':
       return `removed ${meta.memberName ?? 'a member'} from ${name}`;
+    case 'project_sheet.created':
+      return `created planning sheet ${title}${meta.projectName ? ` in "${meta.projectName}"` : ''}`;
+    case 'project_sheet.deleted':
+      return `deleted planning sheet ${title}${meta.projectName ? ` in "${meta.projectName}"` : ''}`;
     case 'user.created':
       return `added team member ${name}`;
     case 'user.updated':

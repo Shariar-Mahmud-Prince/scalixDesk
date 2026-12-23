@@ -8,17 +8,37 @@ import { currentUser } from '../middleware/auth';
 import {
   addMemberSchema,
   createProjectSchema,
+  createProjectSheetSchema,
+  createSheetCommentSchema,
   idParam,
   projectMemberParams,
+  projectSheetCommentParams,
+  projectSheetParams,
+  projectSheetRevisionParams,
   updateMemberSchema,
   updateProjectSchema,
+  updateProjectSheetSchema,
 } from '../validation/schemas';
 import { badRequest, conflict, forbidden, notFound } from '../utils/errors';
 import { getAccessibleProjects, requireProjectAccess, toProjectDetail } from '../services/project.service';
+import {
+  computeProjectSheetPermissions,
+  extractMentionedUserIds,
+  listProjectSheets,
+  listSheetComments,
+  listSheetRevisions,
+  maybeSaveRevisionSnapshot,
+  notifySheetMentions,
+  projectSheetInclude,
+  toProjectSheetDTO,
+  validateSheetParent,
+} from '../services/project-sheet.service';
 import { getProjectTaskRecords, presentTasks } from '../services/task.service';
 import { invalidate } from '../services/invalidation';
 import { logActivity } from '../services/activity.service';
-import { deleteFilesFromDisk } from '../middleware/upload';
+import { deleteFilesFromDisk, sheetImageUpload } from '../middleware/upload';
+import { realtime } from '../services/realtime.service';
+import { userSummarySelect } from '../services/dto';
 
 const router = Router();
 
@@ -204,6 +224,421 @@ router.delete(
     }
     const refreshed = await requireProjectAccess(projectId, user);
     res.json({ project: await toProjectDetail(refreshed.project, refreshed.myRole, refreshed.permissions) });
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Project Hours Rollup (from Daily Work Log Entries)
+// ---------------------------------------------------------------------------
+
+router.get(
+  '/:id/hours',
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    await requireProjectAccess(projectId, user);
+
+    const entries = await prisma.workLogEntry.findMany({
+      where: { projectId },
+      include: {
+        user: { select: userSummarySelect },
+        task: { select: { id: true, title: true, status: true } },
+      },
+      orderBy: [{ workDate: 'desc' }, { createdAt: 'desc' }],
+    });
+
+    let totalHours = 0;
+    const byMemberMap = new Map<number, { user: (typeof entries)[number]['user']; hours: number; entryCount: number }>();
+    const byTaskMap = new Map<string, { taskId: number | null; taskTitle: string; hours: number; entryCount: number }>();
+
+    for (const entry of entries) {
+      const h = Number(entry.hours.toString());
+      totalHours += h;
+
+      const memberAgg = byMemberMap.get(entry.userId) ?? { user: entry.user, hours: 0, entryCount: 0 };
+      memberAgg.hours += h;
+      memberAgg.entryCount += 1;
+      byMemberMap.set(entry.userId, memberAgg);
+
+      const taskKey = entry.taskId ? `task:${entry.taskId}` : `title:${entry.taskTitle.toLowerCase()}`;
+      const taskAgg = byTaskMap.get(taskKey) ?? {
+        taskId: entry.taskId,
+        taskTitle: entry.task?.title ?? entry.taskTitle,
+        hours: 0,
+        entryCount: 0,
+      };
+      taskAgg.hours += h;
+      taskAgg.entryCount += 1;
+      byTaskMap.set(taskKey, taskAgg);
+    }
+
+    res.json({
+      totalHours: Math.round(totalHours * 100) / 100,
+      entryCount: entries.length,
+      byMember: [...byMemberMap.values()]
+        .map((m) => ({ ...m, hours: Math.round(m.hours * 100) / 100 }))
+        .sort((a, b) => b.hours - a.hours),
+      byTask: [...byTaskMap.values()]
+        .map((t) => ({ ...t, hours: Math.round(t.hours * 100) / 100 }))
+        .sort((a, b) => b.hours - a.hours),
+    });
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Project Planning Sheets (Notion-like documents within a project)
+// ---------------------------------------------------------------------------
+
+router.get(
+  '/:id/sheets',
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+    const sheets = await listProjectSheets(projectId, user, project, myRole);
+    res.json({ sheets });
+  }),
+);
+
+router.post(
+  '/:id/sheets/upload-image',
+  validate({ params: idParam }),
+  sheetImageUpload.single('image'),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const { project } = await requireProjectAccess(projectId, user);
+    if (project.status === 'ARCHIVED') {
+      throw forbidden('Cannot upload images to an archived project');
+    }
+    if (!req.file) throw badRequest('No image file uploaded');
+    res.status(201).json({
+      imageUrl: `/uploads/sheets/${req.file.filename}`,
+      fileName: req.file.originalname,
+    });
+  }),
+);
+
+router.post(
+  '/:id/sheets',
+  validate({ params: idParam, body: createProjectSheetSchema }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+    if (project.status === 'ARCHIVED') {
+      throw forbidden('Cannot create planning sheets in an archived project');
+    }
+
+    const body = req.body as z.infer<typeof createProjectSheetSchema>;
+    await validateSheetParent(projectId, body.parentId);
+
+    const created = await prisma.projectSheet.create({
+      data: {
+        projectId,
+        parentId: body.parentId ?? null,
+        title: body.title,
+        icon: body.icon,
+        content: body.content,
+        isPinned: body.isPinned,
+        createdById: user.id,
+        updatedById: user.id,
+      },
+      include: projectSheetInclude,
+    });
+
+    await invalidate.projects({ projectIds: [projectId] });
+    realtime.emit('sheets.changed', { projectId, sheetId: created.id, actorId: user.id });
+    await logActivity({
+      userId: user.id,
+      action: 'project_sheet.created',
+      entityType: 'PROJECT_SHEET',
+      entityId: created.id,
+      projectId,
+      metadata: { title: created.title, projectName: project.name },
+    });
+
+    res.status(201).json({ sheet: toProjectSheetDTO(created, user, project, myRole) });
+  }),
+);
+
+router.get(
+  '/:id/sheets/:sheetId',
+  validate({ params: projectSheetParams }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const sheetId = Number(req.params.sheetId);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+
+    const sheet = await prisma.projectSheet.findFirst({
+      where: { id: sheetId, projectId },
+      include: projectSheetInclude,
+    });
+    if (!sheet) throw notFound('Planning sheet not found');
+
+    res.json({ sheet: toProjectSheetDTO(sheet, user, project, myRole) });
+  }),
+);
+
+router.patch(
+  '/:id/sheets/:sheetId',
+  validate({ params: projectSheetParams, body: updateProjectSheetSchema }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const sheetId = Number(req.params.sheetId);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+
+    const existing = await prisma.projectSheet.findFirst({
+      where: { id: sheetId, projectId },
+      include: projectSheetInclude,
+    });
+    if (!existing) throw notFound('Planning sheet not found');
+
+    const perms = computeProjectSheetPermissions(user, project, myRole, existing);
+    if (!perms.canEdit) throw forbidden('Archived project planning sheets are read-only');
+
+    const body = req.body as z.infer<typeof updateProjectSheetSchema>;
+
+    // Optimistic concurrency guard: warn when another teammate saved a newer version
+    if (body.expectedUpdatedAt && !body.force) {
+      const expectedMs = new Date(body.expectedUpdatedAt).getTime();
+      const actualMs = existing.updatedAt.getTime();
+      if (Number.isFinite(expectedMs) && actualMs - expectedMs > 1000 && existing.updatedById !== user.id) {
+        res.status(409).json({
+          error: 'This sheet was updated by another teammate. Reload the latest version or overwrite it.',
+          code: 'SHEET_CONFLICT',
+          latestSheet: toProjectSheetDTO(existing, user, project, myRole),
+        });
+        return;
+      }
+    }
+
+    if (body.parentId !== undefined) {
+      await validateSheetParent(projectId, body.parentId, sheetId);
+    }
+
+    const contentChanged =
+      (body.content !== undefined && body.content !== existing.content) ||
+      (body.title !== undefined && body.title !== existing.title);
+
+    if (contentChanged) {
+      await maybeSaveRevisionSnapshot(existing, user.id, Boolean(body.force));
+    }
+
+    const updated = await prisma.projectSheet.update({
+      where: { id: sheetId },
+      data: {
+        ...(body.title !== undefined ? { title: body.title } : {}),
+        ...(body.icon !== undefined ? { icon: body.icon } : {}),
+        ...(body.content !== undefined ? { content: body.content } : {}),
+        ...(body.isPinned !== undefined ? { isPinned: body.isPinned } : {}),
+        ...(body.parentId !== undefined ? { parentId: body.parentId } : {}),
+        updatedById: user.id,
+      },
+      include: projectSheetInclude,
+    });
+
+    realtime.emit('sheets.changed', { projectId, sheetId: updated.id, actorId: user.id });
+    res.json({ sheet: toProjectSheetDTO(updated, user, project, myRole) });
+  }),
+);
+
+router.delete(
+  '/:id/sheets/:sheetId',
+  validate({ params: projectSheetParams }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const sheetId = Number(req.params.sheetId);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+
+    const existing = await prisma.projectSheet.findFirst({
+      where: { id: sheetId, projectId },
+      select: { id: true, title: true, createdById: true },
+    });
+    if (!existing) throw notFound('Planning sheet not found');
+
+    const perms = computeProjectSheetPermissions(user, project, myRole, existing);
+    if (!perms.canDelete) {
+      throw forbidden('Only the sheet creator, project owner, or an administrator can delete this sheet');
+    }
+
+    await prisma.projectSheet.delete({ where: { id: sheetId } });
+    await invalidate.projects({ projectIds: [projectId] });
+    realtime.emit('sheets.changed', { projectId, sheetId, actorId: user.id });
+    await logActivity({
+      userId: user.id,
+      action: 'project_sheet.deleted',
+      entityType: 'PROJECT_SHEET',
+      entityId: sheetId,
+      projectId,
+      metadata: { title: existing.title, projectName: project.name },
+    });
+
+    res.status(204).end();
+  }),
+);
+
+// Sheet Version History
+router.get(
+  '/:id/sheets/:sheetId/revisions',
+  validate({ params: projectSheetParams }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const sheetId = Number(req.params.sheetId);
+    await requireProjectAccess(projectId, user);
+
+    const sheet = await prisma.projectSheet.findFirst({ where: { id: sheetId, projectId }, select: { id: true } });
+    if (!sheet) throw notFound('Planning sheet not found');
+
+    res.json({ revisions: await listSheetRevisions(sheetId) });
+  }),
+);
+
+router.post(
+  '/:id/sheets/:sheetId/revisions/:revisionId/restore',
+  validate({ params: projectSheetRevisionParams }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const sheetId = Number(req.params.sheetId);
+    const revisionId = Number(req.params.revisionId);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+    if (project.status === 'ARCHIVED') throw forbidden('Archived project planning sheets are read-only');
+
+    const existing = await prisma.projectSheet.findFirst({
+      where: { id: sheetId, projectId },
+      select: { id: true, title: true, icon: true, content: true, updatedById: true },
+    });
+    if (!existing) throw notFound('Planning sheet not found');
+
+    const revision = await prisma.projectSheetRevision.findFirst({
+      where: { id: revisionId, sheetId },
+    });
+    if (!revision) throw notFound('Revision not found');
+
+    await maybeSaveRevisionSnapshot(existing, user.id, true);
+
+    const restored = await prisma.projectSheet.update({
+      where: { id: sheetId },
+      data: {
+        title: revision.title,
+        icon: revision.icon,
+        content: revision.content,
+        updatedById: user.id,
+      },
+      include: projectSheetInclude,
+    });
+
+    realtime.emit('sheets.changed', { projectId, sheetId, actorId: user.id });
+    res.json({ sheet: toProjectSheetDTO(restored, user, project, myRole) });
+  }),
+);
+
+// Sheet Comments & @mentions
+router.get(
+  '/:id/sheets/:sheetId/comments',
+  validate({ params: projectSheetParams }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const sheetId = Number(req.params.sheetId);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+
+    const sheet = await prisma.projectSheet.findFirst({ where: { id: sheetId, projectId }, select: { id: true } });
+    if (!sheet) throw notFound('Planning sheet not found');
+
+    const isProjectOwner = project.createdById === user.id || myRole === ProjectMemberRole.OWNER;
+    res.json({ comments: await listSheetComments(sheetId, user, isProjectOwner) });
+  }),
+);
+
+router.post(
+  '/:id/sheets/:sheetId/comments',
+  validate({ params: projectSheetParams, body: createSheetCommentSchema }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const sheetId = Number(req.params.sheetId);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+    if (project.status === 'ARCHIVED') throw forbidden('Cannot comment on archived project sheets');
+
+    const sheet = await prisma.projectSheet.findFirst({
+      where: { id: sheetId, projectId },
+      select: { id: true, title: true },
+    });
+    if (!sheet) throw notFound('Planning sheet not found');
+
+    const { content } = req.body as z.infer<typeof createSheetCommentSchema>;
+    const created = await prisma.projectSheetComment.create({
+      data: { sheetId, userId: user.id, content },
+      include: { user: { select: userSummarySelect } },
+    });
+
+    // Notify @mentioned project members
+    const memberCandidates = [
+      project.createdBy,
+      ...project.members.map((m) => m.user),
+    ];
+    const uniqueCandidates = [...new Map(memberCandidates.map((u) => [u.id, u])).values()];
+    const mentionedIds = extractMentionedUserIds(content, uniqueCandidates, user.id);
+    if (mentionedIds.length > 0) {
+      void notifySheetMentions({
+        actor: user,
+        projectId,
+        projectName: project.name,
+        sheetId,
+        sheetTitle: sheet.title,
+        commentContent: content,
+        mentionedUserIds: mentionedIds,
+      });
+      realtime.emit('notifications.changed', { targetUserIds: mentionedIds });
+    }
+
+    realtime.emit('sheets.changed', { projectId, sheetId, actorId: user.id });
+    const isProjectOwner = project.createdById === user.id || myRole === ProjectMemberRole.OWNER;
+    res.status(201).json({
+      comment: {
+        id: created.id,
+        sheetId: created.sheetId,
+        content: created.content,
+        user: created.user,
+        createdAt: created.createdAt.toISOString(),
+        canDelete: user.role === 'ADMIN' || isProjectOwner || created.userId === user.id,
+      },
+    });
+  }),
+);
+
+router.delete(
+  '/:id/sheets/:sheetId/comments/:commentId',
+  validate({ params: projectSheetCommentParams }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const sheetId = Number(req.params.sheetId);
+    const commentId = Number(req.params.commentId);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+
+    const existing = await prisma.projectSheetComment.findFirst({
+      where: { id: commentId, sheetId, sheet: { projectId } },
+      select: { id: true, userId: true },
+    });
+    if (!existing) throw notFound('Comment not found');
+
+    const isProjectOwner = project.createdById === user.id || myRole === ProjectMemberRole.OWNER;
+    if (user.role !== 'ADMIN' && !isProjectOwner && existing.userId !== user.id) {
+      throw forbidden('You can only delete your own comments');
+    }
+
+    await prisma.projectSheetComment.delete({ where: { id: commentId } });
+    realtime.emit('sheets.changed', { projectId, sheetId, actorId: user.id });
+    res.status(204).end();
   }),
 );
 

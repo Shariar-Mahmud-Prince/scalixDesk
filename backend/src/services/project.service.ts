@@ -7,7 +7,7 @@ import type { AuthUser } from '../types/auth';
 
 const projectListInclude = {
   createdBy: { select: userSummarySelect },
-  _count: { select: { members: true, tasks: true } },
+  _count: { select: { members: true, tasks: true, sheets: true } },
 } satisfies Prisma.ProjectInclude;
 
 type ProjectListRow = Prisma.ProjectGetPayload<{ include: typeof projectListInclude }>;
@@ -51,6 +51,7 @@ async function buildProjectList(user: AuthUser): Promise<ProjectListItem[]> {
     memberCount: project._count.members,
     taskCount: project._count.tasks,
     doneTaskCount: doneMap.get(project.id) ?? 0,
+    sheetCount: project._count.sheets,
     myRole: project.createdById === user.id ? ProjectMemberRole.OWNER : roleMap.get(project.id) ?? null,
     createdAt: project.createdAt.toISOString(),
     updatedAt: project.updatedAt.toISOString(),
@@ -73,7 +74,7 @@ const projectAccessInclude = {
     include: { user: { select: userSummarySelect } },
     orderBy: [{ role: 'asc' }, { addedAt: 'asc' }],
   },
-  _count: { select: { members: true, tasks: true } },
+  _count: { select: { members: true, tasks: true, sheets: true } },
 } satisfies Prisma.ProjectInclude;
 
 export type ProjectWithMembers = Prisma.ProjectGetPayload<{ include: typeof projectAccessInclude }>;
@@ -120,6 +121,7 @@ export async function toProjectDetail(project: ProjectWithMembers, myRole: Proje
     memberCount: project._count.members,
     taskCount: project._count.tasks,
     doneTaskCount,
+    sheetCount: project._count.sheets,
     myRole,
     createdAt: project.createdAt.toISOString(),
     updatedAt: project.updatedAt.toISOString(),

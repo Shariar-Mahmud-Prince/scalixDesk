@@ -15,6 +15,7 @@ export interface AssignTaskPreset {
   projectId?: number | null;
   status?: TaskStatus;
   allowedAssigneeIds?: number[];
+  initialTitle?: string;
 }
 
 interface UIState {

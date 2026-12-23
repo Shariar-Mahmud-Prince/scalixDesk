@@ -6,14 +6,20 @@ import { asyncHandler } from '../utils/asyncHandler';
 import { validate } from '../middleware/validate';
 import { currentUser, requireAdmin } from '../middleware/auth';
 import {
+  addDependencySchema,
   bulkCreateTaskSchema,
   bulkReassignSchema,
   createCommentSchema,
+  createSubtaskSchema,
   createTaskSchema,
   idParam,
   moveTaskSchema,
+  setTaskLabelsSchema,
   taskAttachmentParams,
   taskCommentParams,
+  taskDependencyParams,
+  taskSubtaskParams,
+  updateSubtaskSchema,
   updateTaskSchema,
   updateTaskStatusSchema,
 } from '../validation/schemas';
@@ -364,11 +370,22 @@ router.get(
       throw forbidden('You do not have permission to view this private project task');
     }
 
-    const comments = await prisma.taskComment.findMany({
-      where: { taskId },
-      include: { user: { select: userSummarySelect } },
-      orderBy: { createdAt: 'asc' },
-    });
+    const [comments, subtasks, dependencies] = await Promise.all([
+      prisma.taskComment.findMany({
+        where: { taskId },
+        include: { user: { select: userSummarySelect } },
+        orderBy: { createdAt: 'asc' },
+      }),
+      prisma.taskSubtask.findMany({
+        where: { taskId },
+        orderBy: [{ position: 'asc' }, { id: 'asc' }],
+      }),
+      prisma.taskDependency.findMany({
+        where: { taskId },
+        include: { dependsOn: { select: { id: true, title: true, status: true, priority: true } } },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
 
     const commentDTOs: CommentDTO[] = comments.map((comment) => ({
       id: comment.id,
@@ -382,6 +399,21 @@ router.get(
     res.json({
       task: presentTask(viewer, record, ctx.accessibleProjectIds, ctx.settings),
       comments: commentDTOs,
+      subtasks: subtasks.map((s) => ({
+        id: s.id,
+        taskId: s.taskId,
+        title: s.title,
+        isDone: s.isDone,
+        position: s.position,
+        createdAt: s.createdAt.toISOString(),
+      })),
+      dependencies: dependencies.map((d) => ({
+        id: d.id,
+        taskId: d.taskId,
+        dependsOnId: d.dependsOnId,
+        dependsOn: d.dependsOn,
+        createdAt: d.createdAt.toISOString(),
+      })),
     });
   }),
 );
@@ -776,6 +808,218 @@ router.delete(
     await deleteFilesFromDisk([attachment.storedName]);
     await invalidateForTaskChange(attachment.task, null);
     res.status(204).end();
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Task Subtasks
+// ---------------------------------------------------------------------------
+
+router.post(
+  '/:id/subtasks',
+  validate({ params: idParam, body: createSubtaskSchema }),
+  asyncHandler(async (req, res) => {
+    const actor = currentUser(req);
+    const taskId = Number(req.params.id);
+    const record = await findTaskRecord(taskId);
+    if (!record) throw notFound('Task not found');
+
+    const ctx = await getViewerContext(actor);
+    if (!canViewTask(actor, record, ctx.accessibleProjectIds)) {
+      throw forbidden('You do not have access to this task');
+    }
+
+    const { title } = req.body as z.infer<typeof createSubtaskSchema>;
+    const count = await prisma.taskSubtask.count({ where: { taskId } });
+    const created = await prisma.taskSubtask.create({
+      data: { taskId, title, position: count },
+    });
+
+    await invalidateForTaskChange(record, null);
+    res.status(201).json({
+      subtask: {
+        id: created.id,
+        taskId: created.taskId,
+        title: created.title,
+        isDone: created.isDone,
+        position: created.position,
+        createdAt: created.createdAt.toISOString(),
+      },
+    });
+  }),
+);
+
+router.patch(
+  '/:id/subtasks/:subtaskId',
+  validate({ params: taskSubtaskParams, body: updateSubtaskSchema }),
+  asyncHandler(async (req, res) => {
+    const actor = currentUser(req);
+    const taskId = Number(req.params.id);
+    const subtaskId = Number(req.params.subtaskId);
+    const record = await findTaskRecord(taskId);
+    if (!record) throw notFound('Task not found');
+
+    const ctx = await getViewerContext(actor);
+    if (!canViewTask(actor, record, ctx.accessibleProjectIds)) {
+      throw forbidden('You do not have access to this task');
+    }
+
+    const existing = await prisma.taskSubtask.findFirst({ where: { id: subtaskId, taskId } });
+    if (!existing) throw notFound('Subtask not found');
+
+    const body = req.body as z.infer<typeof updateSubtaskSchema>;
+    const updated = await prisma.taskSubtask.update({
+      where: { id: subtaskId },
+      data: {
+        ...(body.title !== undefined ? { title: body.title } : {}),
+        ...(body.isDone !== undefined ? { isDone: body.isDone } : {}),
+      },
+    });
+
+    await invalidateForTaskChange(record, null);
+    res.json({
+      subtask: {
+        id: updated.id,
+        taskId: updated.taskId,
+        title: updated.title,
+        isDone: updated.isDone,
+        position: updated.position,
+        createdAt: updated.createdAt.toISOString(),
+      },
+    });
+  }),
+);
+
+router.delete(
+  '/:id/subtasks/:subtaskId',
+  validate({ params: taskSubtaskParams }),
+  asyncHandler(async (req, res) => {
+    const actor = currentUser(req);
+    const taskId = Number(req.params.id);
+    const subtaskId = Number(req.params.subtaskId);
+    const record = await findTaskRecord(taskId);
+    if (!record) throw notFound('Task not found');
+
+    const ctx = await getViewerContext(actor);
+    if (!canViewTask(actor, record, ctx.accessibleProjectIds)) {
+      throw forbidden('You do not have access to this task');
+    }
+
+    const existing = await prisma.taskSubtask.findFirst({ where: { id: subtaskId, taskId } });
+    if (!existing) throw notFound('Subtask not found');
+
+    await prisma.taskSubtask.delete({ where: { id: subtaskId } });
+    await invalidateForTaskChange(record, null);
+    res.status(204).end();
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Task Dependencies (Blocked By)
+// ---------------------------------------------------------------------------
+
+router.post(
+  '/:id/dependencies',
+  validate({ params: idParam, body: addDependencySchema }),
+  asyncHandler(async (req, res) => {
+    const actor = currentUser(req);
+    const taskId = Number(req.params.id);
+    const { dependsOnId } = req.body as z.infer<typeof addDependencySchema>;
+    if (taskId === dependsOnId) throw badRequest('A task cannot depend on itself');
+
+    const [record, depRecord] = await Promise.all([findTaskRecord(taskId), findTaskRecord(dependsOnId)]);
+    if (!record) throw notFound('Task not found');
+    if (!depRecord) throw notFound('Blocking task not found');
+
+    const ctx = await getViewerContext(actor);
+    if (!canViewTask(actor, record, ctx.accessibleProjectIds) || !canViewTask(actor, depRecord, ctx.accessibleProjectIds)) {
+      throw forbidden('You do not have access to one of these tasks');
+    }
+
+    // Prevent direct reverse cycle
+    const reverse = await prisma.taskDependency.findUnique({
+      where: { taskId_dependsOnId: { taskId: dependsOnId, dependsOnId: taskId } },
+    });
+    if (reverse) throw badRequest('Circular dependency is not allowed');
+
+    const created = await prisma.taskDependency.upsert({
+      where: { taskId_dependsOnId: { taskId, dependsOnId } },
+      update: {},
+      create: { taskId, dependsOnId },
+      include: { dependsOn: { select: { id: true, title: true, status: true, priority: true } } },
+    });
+
+    await invalidateForTaskChange(record, null);
+    res.status(201).json({
+      dependency: {
+        id: created.id,
+        taskId: created.taskId,
+        dependsOnId: created.dependsOnId,
+        dependsOn: created.dependsOn,
+        createdAt: created.createdAt.toISOString(),
+      },
+    });
+  }),
+);
+
+router.delete(
+  '/:id/dependencies/:dependsOnId',
+  validate({ params: taskDependencyParams }),
+  asyncHandler(async (req, res) => {
+    const actor = currentUser(req);
+    const taskId = Number(req.params.id);
+    const dependsOnId = Number(req.params.dependsOnId);
+    const record = await findTaskRecord(taskId);
+    if (!record) throw notFound('Task not found');
+
+    const ctx = await getViewerContext(actor);
+    if (!canViewTask(actor, record, ctx.accessibleProjectIds)) {
+      throw forbidden('You do not have access to this task');
+    }
+
+    await prisma.taskDependency.deleteMany({ where: { taskId, dependsOnId } });
+    await invalidateForTaskChange(record, null);
+    res.status(204).end();
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Task Labels Assignment
+// ---------------------------------------------------------------------------
+
+router.put(
+  '/:id/labels',
+  validate({ params: idParam, body: setTaskLabelsSchema }),
+  asyncHandler(async (req, res) => {
+    const actor = currentUser(req);
+    const taskId = Number(req.params.id);
+    const { labelIds } = req.body as z.infer<typeof setTaskLabelsSchema>;
+    const record = await findTaskRecord(taskId);
+    if (!record) throw notFound('Task not found');
+
+    const ctx = await getViewerContext(actor);
+    if (!canViewTask(actor, record, ctx.accessibleProjectIds)) {
+      throw forbidden('You do not have access to this task');
+    }
+
+    const uniqueIds = [...new Set(labelIds)];
+    if (uniqueIds.length > 0) {
+      const validCount = await prisma.taskLabel.count({ where: { id: { in: uniqueIds } } });
+      if (validCount !== uniqueIds.length) throw badRequest('One or more labels do not exist');
+    }
+
+    await prisma.$transaction([
+      prisma.taskLabelLink.deleteMany({ where: { taskId } }),
+      ...(uniqueIds.length > 0
+        ? [prisma.taskLabelLink.createMany({ data: uniqueIds.map((labelId) => ({ taskId, labelId })) })]
+        : []),
+    ]);
+
+    const refreshed = await findTaskRecord(taskId);
+    await invalidateForTaskChange(record, refreshed);
+    res.json({
+      task: refreshed ? presentTask(actor, refreshed, ctx.accessibleProjectIds, ctx.settings) : null,
+    });
   }),
 );
 

@@ -16,6 +16,9 @@ export type ActivityAction =
   | 'project.member_added'
   | 'project.member_updated'
   | 'project.member_removed'
+  | 'project_sheet.created'
+  | 'project_sheet.updated'
+  | 'project_sheet.deleted'
   | 'user.created'
   | 'user.updated'
   | 'user.deleted'
@@ -28,7 +31,7 @@ export type ActivityAction =
 export interface ActivityInput {
   userId: number | null;
   action: ActivityAction;
-  entityType: 'TASK' | 'PROJECT' | 'USER' | 'COMMENT' | 'SETTINGS' | 'SECRET_ITEM';
+  entityType: 'TASK' | 'PROJECT' | 'PROJECT_SHEET' | 'USER' | 'COMMENT' | 'SETTINGS' | 'SECRET_ITEM';
   entityId: number;
   projectId?: number | null;
   metadata?: Prisma.InputJsonValue;

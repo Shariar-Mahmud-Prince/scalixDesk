@@ -16,11 +16,16 @@ import type {
   DashboardResponse,
   DepartmentDTO,
   DevicePlatform,
+  GlobalSearchResponse,
   NotificationDTO,
   PersistedNotificationDTO,
   ProjectDetail,
+  ProjectHoursSummaryDTO,
   ProjectListItem,
   ProjectMemberRole,
+  ProjectSheetCommentDTO,
+  ProjectSheetDTO,
+  ProjectSheetRevisionDTO,
   ProjectStatus,
   Role,
   SecretCategory,
@@ -30,8 +35,11 @@ import type {
   SystemHealthResponse,
   SystemSettings,
   TaskAttachmentDTO,
+  TaskDependencyDTO,
+  TaskLabelDTO,
   TaskPriority,
   TaskStatus,
+  TaskSubtaskDTO,
   TaskView,
   UserDTO,
   UserPreferences,
@@ -283,6 +291,10 @@ export const dashboardApi = {
     const { data } = await api.get<{ notifications: NotificationDTO[] }>('/dashboard/notifications');
     return data.notifications;
   },
+  search: async (q: string) => {
+    const { data } = await api.get<GlobalSearchResponse>('/dashboard/search', { params: { q } });
+    return data;
+  },
 };
 
 export const usersApi = {
@@ -399,11 +411,92 @@ export const projectsApi = {
   removeMember: async (projectId: number, userId: number) => {
     await api.delete(`/projects/${projectId}/members/${userId}`);
   },
+  getHours: async (projectId: number) => {
+    const { data } = await api.get<ProjectHoursSummaryDTO>(`/projects/${projectId}/hours`);
+    return data;
+  },
+  listSheets: async (projectId: number) => {
+    const { data } = await api.get<{ sheets: ProjectSheetDTO[] }>(`/projects/${projectId}/sheets`);
+    return data.sheets;
+  },
+  getSheet: async (projectId: number, sheetId: number) => {
+    const { data } = await api.get<{ sheet: ProjectSheetDTO }>(`/projects/${projectId}/sheets/${sheetId}`);
+    return data.sheet;
+  },
+  createSheet: async (
+    projectId: number,
+    payload: { title?: string; icon?: string; content?: string; isPinned?: boolean; parentId?: number | null },
+  ) => {
+    const { data } = await api.post<{ sheet: ProjectSheetDTO }>(`/projects/${projectId}/sheets`, payload);
+    return data.sheet;
+  },
+  updateSheet: async (
+    projectId: number,
+    sheetId: number,
+    payload: {
+      title?: string;
+      icon?: string;
+      content?: string;
+      isPinned?: boolean;
+      parentId?: number | null;
+      expectedUpdatedAt?: string;
+      force?: boolean;
+    },
+  ) => {
+    const { data } = await api.patch<{ sheet: ProjectSheetDTO }>(`/projects/${projectId}/sheets/${sheetId}`, payload);
+    return data.sheet;
+  },
+  deleteSheet: async (projectId: number, sheetId: number) => {
+    await api.delete(`/projects/${projectId}/sheets/${sheetId}`);
+  },
+  uploadSheetImage: async (projectId: number, file: File) => {
+    const formData = new FormData();
+    formData.append('image', file);
+    const { data } = await api.post<{ imageUrl: string; fileName: string }>(
+      `/projects/${projectId}/sheets/upload-image`,
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } },
+    );
+    return data.imageUrl;
+  },
+  listSheetRevisions: async (projectId: number, sheetId: number) => {
+    const { data } = await api.get<{ revisions: ProjectSheetRevisionDTO[] }>(
+      `/projects/${projectId}/sheets/${sheetId}/revisions`,
+    );
+    return data.revisions;
+  },
+  restoreSheetRevision: async (projectId: number, sheetId: number, revisionId: number) => {
+    const { data } = await api.post<{ sheet: ProjectSheetDTO }>(
+      `/projects/${projectId}/sheets/${sheetId}/revisions/${revisionId}/restore`,
+    );
+    return data.sheet;
+  },
+  listSheetComments: async (projectId: number, sheetId: number) => {
+    const { data } = await api.get<{ comments: ProjectSheetCommentDTO[] }>(
+      `/projects/${projectId}/sheets/${sheetId}/comments`,
+    );
+    return data.comments;
+  },
+  addSheetComment: async (projectId: number, sheetId: number, content: string) => {
+    const { data } = await api.post<{ comment: ProjectSheetCommentDTO }>(
+      `/projects/${projectId}/sheets/${sheetId}/comments`,
+      { content },
+    );
+    return data.comment;
+  },
+  deleteSheetComment: async (projectId: number, sheetId: number, commentId: number) => {
+    await api.delete(`/projects/${projectId}/sheets/${sheetId}/comments/${commentId}`);
+  },
 };
 
 export const tasksApi = {
   get: async (id: number) => {
-    const { data } = await api.get<{ task: TaskView; comments: CommentDTO[] }>(`/tasks/${id}`);
+    const { data } = await api.get<{
+      task: TaskView;
+      comments: CommentDTO[];
+      subtasks?: TaskSubtaskDTO[];
+      dependencies?: TaskDependencyDTO[];
+    }>(`/tasks/${id}`);
     return data;
   },
   create: async (payload: {
@@ -475,6 +568,44 @@ export const tasksApi = {
   },
   deleteAttachment: async (taskId: number, attachmentId: number) => {
     await api.delete(`/tasks/${taskId}/attachments/${attachmentId}`);
+  },
+  addSubtask: async (taskId: number, title: string) => {
+    const { data } = await api.post<{ subtask: TaskSubtaskDTO }>(`/tasks/${taskId}/subtasks`, { title });
+    return data.subtask;
+  },
+  updateSubtask: async (taskId: number, subtaskId: number, payload: { title?: string; isDone?: boolean }) => {
+    const { data } = await api.patch<{ subtask: TaskSubtaskDTO }>(`/tasks/${taskId}/subtasks/${subtaskId}`, payload);
+    return data.subtask;
+  },
+  deleteSubtask: async (taskId: number, subtaskId: number) => {
+    await api.delete(`/tasks/${taskId}/subtasks/${subtaskId}`);
+  },
+  addDependency: async (taskId: number, dependsOnId: number) => {
+    const { data } = await api.post<{ dependency: TaskDependencyDTO }>(`/tasks/${taskId}/dependencies`, { dependsOnId });
+    return data.dependency;
+  },
+  removeDependency: async (taskId: number, dependsOnId: number) => {
+    await api.delete(`/tasks/${taskId}/dependencies/${dependsOnId}`);
+  },
+  setLabels: async (taskId: number, labelIds: number[]) => {
+    const { data } = await api.put<{ task: TaskView }>(`/tasks/${taskId}/labels`, { labelIds });
+    return data.task;
+  },
+};
+
+export const labelsApi = {
+  list: async (projectId?: number) => {
+    const { data } = await api.get<{ labels: TaskLabelDTO[] }>('/labels', {
+      params: projectId ? { projectId } : undefined,
+    });
+    return data.labels;
+  },
+  create: async (payload: { name: string; color: string; projectId?: number | null }) => {
+    const { data } = await api.post<{ label: TaskLabelDTO }>('/labels', payload);
+    return data.label;
+  },
+  delete: async (id: number) => {
+    await api.delete(`/labels/${id}`);
   },
 };
 

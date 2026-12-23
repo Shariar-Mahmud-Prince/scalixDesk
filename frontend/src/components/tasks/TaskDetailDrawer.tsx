@@ -12,6 +12,7 @@ import { InlineStatusSelect, PriorityBadge } from '../ui/Badge';
 import { AppDropdown, AssigneePopup } from '../ui/Popups';
 import { ImageLightbox } from '../ui/ImageLightbox';
 import { AttachmentDropzone } from './AttachmentDropzone';
+import { TaskExtrasPanel } from './TaskExtrasPanel';
 import { NotionEditor } from '../editor/NotionEditor';
 import { RichDescription } from '../editor/RichDescription';
 import type { TaskAttachmentDTO, TaskPriority, TaskStatus } from '../../types';
@@ -490,6 +491,14 @@ export function TaskDetailDrawer() {
                   <RichDescription value={task.description} />
                 </div>
               </div>
+
+              {/* Labels, Subtasks & Dependencies */}
+              <TaskExtrasPanel
+                task={task}
+                subtasks={data.subtasks ?? []}
+                dependencies={data.dependencies ?? []}
+                onInvalidate={() => invalidateTaskRelated([task.assignedToId], [task.projectId])}
+              />
 
               {/* Screenshots & Photos Gallery */}
               <div>

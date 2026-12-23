@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FolderLock, Pencil, Plus, ShieldAlert, Trash2, Users } from 'lucide-react';
+import { Clock, FileText, FolderLock, Kanban, Pencil, Plus, ShieldAlert, Trash2, Users } from 'lucide-react';
 import axios from 'axios';
-import { projectsApi, tasksApi } from '../api/client';
+import { labelsApi, projectsApi, tasksApi } from '../api/client';
 import { useAuthStore } from '../store/auth.store';
 import { useUIStore } from '../store/ui.store';
 import { getErrorMessage } from '../lib/api';
@@ -13,28 +13,59 @@ import { ProjectStatusBadge } from '../components/ui/Badge';
 import { TaskFilterBar, type TaskFilters, type ViewMode } from '../components/tasks/TaskFilterBar';
 import { MemberBoardView } from '../components/tasks/MemberBoardView';
 import { TaskTableView } from '../components/tasks/TaskTableView';
+import { TaskCalendarView } from '../components/tasks/TaskCalendarView';
 import { ProjectMembersModal } from '../components/projects/ProjectMembersModal';
 import { EditProjectModal } from '../components/projects/EditProjectModal';
+import { ProjectHoursModal } from '../components/projects/ProjectHoursModal';
+import { ProjectSheetsView } from '../components/projects/ProjectSheetsView';
 import type { TaskStatus, TaskView, UserSummary } from '../types';
 import { descriptionToPlain } from '../components/editor/model';
+
+type ProjectTab = 'tasks' | 'sheets';
 
 export function ProjectSpacePage() {
   const { id } = useParams();
   const projectId = Number(id);
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const currentUser = useAuthStore((s) => s.user);
   const { openAssignModal, openTaskDrawer, pushToast } = useUIStore();
+
+  const activeTab: ProjectTab = searchParams.get('tab') === 'sheets' ? 'sheets' : 'tasks';
+  const rawSheetParam = Number(searchParams.get('sheet'));
+  const selectedSheetId = Number.isInteger(rawSheetParam) && rawSheetParam > 0 ? rawSheetParam : null;
+
+  const setActiveTab = (tab: ProjectTab) => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'tasks') {
+      next.delete('tab');
+      next.delete('sheet');
+    } else {
+      next.set('tab', 'sheets');
+    }
+    setSearchParams(next, { replace: true });
+  };
+
+  const setSelectedSheetId = (sheetId: number | null) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', 'sheets');
+    if (sheetId) next.set('sheet', String(sheetId));
+    else next.delete('sheet');
+    setSearchParams(next, { replace: true });
+  };
 
   const defaultView = useAuthStore((s) => s.user?.preferences?.defaultView ?? 'board');
   const [viewMode, setViewMode] = useState<ViewMode>(defaultView);
   const [membersOpen, setMembersOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [hoursOpen, setHoursOpen] = useState(false);
   const [filters, setFilters] = useState<TaskFilters>({
     search: '',
     status: 'ALL',
     priority: 'ALL',
     createdById: 'ALL',
+    labelId: 'ALL',
   });
 
   const projectQuery = useQuery({
@@ -50,6 +81,12 @@ export function ProjectSpacePage() {
   const tasksQuery = useQuery({
     queryKey: ['project-tasks', projectId],
     queryFn: () => projectsApi.getTasks(projectId),
+    enabled: projectQuery.isSuccess,
+  });
+
+  const labelsQuery = useQuery({
+    queryKey: ['labels', projectId],
+    queryFn: () => labelsApi.list(projectId),
     enabled: projectQuery.isSuccess,
   });
 
@@ -171,6 +208,9 @@ export function ProjectSpacePage() {
       if (filters.status !== 'ALL' && t.status !== filters.status) return false;
       if (filters.priority !== 'ALL' && t.priority !== filters.priority) return false;
       if (filters.createdById !== 'ALL' && t.createdById !== filters.createdById) return false;
+      if (filters.labelId && filters.labelId !== 'ALL') {
+        if (!(t.labels ?? []).some((l) => l.id === filters.labelId)) return false;
+      }
       if (q) {
         const hay = `${t.title} ${descriptionToPlain(t.description)} ${t.assignedTo.name} ${t.createdBy?.name ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -285,6 +325,14 @@ export function ProjectSpacePage() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => setHoursOpen(true)}
+              className="glass-btn inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold"
+            >
+              <Clock className="h-3.5 w-3.5 text-indigo-500" />
+              Hours
+            </button>
+            <button
+              type="button"
               onClick={() => setMembersOpen(true)}
               className="glass-btn inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold"
             >
@@ -326,60 +374,132 @@ export function ProjectSpacePage() {
         </div>
       </div>
 
-      {/* Filters & View Toggle */}
-      <TaskFilterBar
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
-        filters={filters}
-        onFiltersChange={setFilters}
-        creators={creators}
-        totalCount={tasks.length}
-        filteredCount={filteredTasks.length}
-      />
+      {/* Project Workspace Tabs: Tasks vs Planning Sheets */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Project sections"
+          className="inline-flex rounded-xl border border-slate-200/80 bg-white p-1 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'tasks'}
+            onClick={() => setActiveTab('tasks')}
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+              activeTab === 'tasks'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+            }`}
+          >
+            <Kanban className="h-3.5 w-3.5" />
+            Tasks
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                activeTab === 'tasks'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              {project.taskCount}
+            </span>
+          </button>
 
-      {/* Member-Column Board OR Member-Grouped Table */}
-      {tasksQuery.isLoading ? (
-        <div className="glass-panel h-64 animate-pulse" />
-      ) : viewMode === 'board' ? (
-        <MemberBoardView
-          members={projectMembers}
-          tasks={filteredTasks}
-          onSelectTask={(task) => openTaskDrawer(task.id)}
-          onStatusChange={(task, status) => statusMutation.mutate({ taskId: task.id, status })}
-          canAddTasks={project.permissions.canCreateTasks}
-          onAddTaskForMember={(member) =>
-            openAssignModal({
-              assignedToId: member.id,
-              projectId: project.id,
-              allowedAssigneeIds,
-            })
-          }
-          onReassignTask={
-            currentUser?.role === 'ADMIN'
-              ? (task, targetMemberId) => reassignMutation.mutate({ task, targetMemberId })
-              : undefined
-          }
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'sheets'}
+            onClick={() => setActiveTab('sheets')}
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+              activeTab === 'sheets'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+            }`}
+          >
+            <FileText className="h-3.5 w-3.5" />
+            Planning Sheets
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                activeTab === 'sheets'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              {project.sheetCount ?? 0}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {activeTab === 'sheets' ? (
+        <ProjectSheetsView
+          project={project}
+          selectedSheetId={selectedSheetId}
+          onSelectSheet={setSelectedSheetId}
         />
       ) : (
-        <TaskTableView
-          members={projectMembers}
-          tasks={filteredTasks}
-          onSelectTask={(task) => openTaskDrawer(task.id)}
-          onStatusChange={(task, status) => statusMutation.mutate({ taskId: task.id, status })}
-          onDeleteTask={handleDeleteTask}
-          canAddTasks={project.permissions.canCreateTasks}
-          onAddTaskForMember={(member) =>
-            openAssignModal({
-              assignedToId: member.id,
-              projectId: project.id,
-              allowedAssigneeIds,
-            })
-          }
-        />
+        <>
+          {/* Filters & View Toggle */}
+          <TaskFilterBar
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            filters={filters}
+            onFiltersChange={setFilters}
+            creators={creators}
+            labels={labelsQuery.data ?? []}
+            presetKey={`project-${project.id}`}
+            totalCount={tasks.length}
+            filteredCount={filteredTasks.length}
+          />
+
+          {/* Member-Column Board OR Member-Grouped Table OR Calendar */}
+          {tasksQuery.isLoading ? (
+            <div className="glass-panel h-64 animate-pulse" />
+          ) : viewMode === 'calendar' ? (
+            <TaskCalendarView tasks={filteredTasks} onSelectTask={(task) => openTaskDrawer(task.id)} />
+          ) : viewMode === 'board' ? (
+            <MemberBoardView
+              members={projectMembers}
+              tasks={filteredTasks}
+              onSelectTask={(task) => openTaskDrawer(task.id)}
+              onStatusChange={(task, status) => statusMutation.mutate({ taskId: task.id, status })}
+              canAddTasks={project.permissions.canCreateTasks}
+              onAddTaskForMember={(member) =>
+                openAssignModal({
+                  assignedToId: member.id,
+                  projectId: project.id,
+                  allowedAssigneeIds,
+                })
+              }
+              onReassignTask={
+                currentUser?.role === 'ADMIN'
+                  ? (task, targetMemberId) => reassignMutation.mutate({ task, targetMemberId })
+                  : undefined
+              }
+            />
+          ) : (
+            <TaskTableView
+              members={projectMembers}
+              tasks={filteredTasks}
+              onSelectTask={(task) => openTaskDrawer(task.id)}
+              onStatusChange={(task, status) => statusMutation.mutate({ taskId: task.id, status })}
+              onDeleteTask={handleDeleteTask}
+              canAddTasks={project.permissions.canCreateTasks}
+              onAddTaskForMember={(member) =>
+                openAssignModal({
+                  assignedToId: member.id,
+                  projectId: project.id,
+                  allowedAssigneeIds,
+                })
+              }
+            />
+          )}
+        </>
       )}
 
       <ProjectMembersModal open={membersOpen} onClose={() => setMembersOpen(false)} project={project} />
       <EditProjectModal open={editOpen} onClose={() => setEditOpen(false)} project={project} />
+      <ProjectHoursModal open={hoursOpen} onClose={() => setHoursOpen(false)} project={project} />
     </div>
   );
 }
