@@ -16,22 +16,30 @@ import type {
   DashboardResponse,
   DepartmentDTO,
   DevicePlatform,
+  FinanceEntryStatus,
+  FinanceEntryType,
   GlobalSearchResponse,
   NotificationDTO,
+  PaymentMethod,
   PersistedNotificationDTO,
   ProjectDetail,
+  ProjectFinanceEntryDTO,
+  ProjectFinanceOverviewDTO,
   ProjectHoursSummaryDTO,
   ProjectListItem,
   ProjectMemberRole,
+  ProjectSalaryEntryDTO,
   ProjectSheetCommentDTO,
   ProjectSheetDTO,
   ProjectSheetRevisionDTO,
   ProjectStatus,
   Role,
+  SalaryStatus,
   SecretCategory,
   SecretItemDTO,
   SecretRevealResponse,
   SmtpSettingsDTO,
+  SupportedCurrency,
   SystemHealthResponse,
   SystemSettings,
   TaskAttachmentDTO,
@@ -486,6 +494,111 @@ export const projectsApi = {
   },
   deleteSheetComment: async (projectId: number, sheetId: number, commentId: number) => {
     await api.delete(`/projects/${projectId}/sheets/${sheetId}/comments/${commentId}`);
+  },
+  getFinance: async (projectId: number, params?: { month?: string | null; payrollMonth?: string | null }) => {
+    const { data } = await api.get<ProjectFinanceOverviewDTO>(`/projects/${projectId}/finance`, {
+      params: {
+        ...(params?.month ? { month: params.month } : {}),
+        ...(params?.payrollMonth ? { payrollMonth: params.payrollMonth } : {}),
+      },
+    });
+    return data;
+  },
+  updateFinanceSettings: async (projectId: number, payload: { currency?: SupportedCurrency; budget?: number | null }) => {
+    const { data } = await api.patch<{ currency: string; budget: number | null }>(`/projects/${projectId}/finance/settings`, payload);
+    return data;
+  },
+  createFinanceEntry: async (
+    projectId: number,
+    payload: {
+      type: FinanceEntryType;
+      title: string;
+      category: string;
+      amount: number;
+      entryDate: string;
+      status?: FinanceEntryStatus;
+      paymentMethod?: PaymentMethod;
+      reference?: string | null;
+      notes?: string | null;
+    },
+  ) => {
+    const { data } = await api.post<{ entry: ProjectFinanceEntryDTO }>(`/projects/${projectId}/finance/entries`, payload);
+    return data.entry;
+  },
+  updateFinanceEntry: async (
+    projectId: number,
+    entryId: number,
+    payload: Partial<{
+      type: FinanceEntryType;
+      title: string;
+      category: string;
+      amount: number;
+      entryDate: string;
+      status: FinanceEntryStatus;
+      paymentMethod: PaymentMethod;
+      reference: string | null;
+      notes: string | null;
+    }>,
+  ) => {
+    const { data } = await api.patch<{ entry: ProjectFinanceEntryDTO }>(
+      `/projects/${projectId}/finance/entries/${entryId}`,
+      payload,
+    );
+    return data.entry;
+  },
+  deleteFinanceEntry: async (projectId: number, entryId: number) => {
+    await api.delete(`/projects/${projectId}/finance/entries/${entryId}`);
+  },
+  createSalaryEntry: async (
+    projectId: number,
+    payload: {
+      payMonth: string;
+      userId?: number | null;
+      payeeName: string;
+      payeeRole?: string | null;
+      baseSalary: number;
+      bonus?: number;
+      allowance?: number;
+      deductions?: number;
+      status?: SalaryStatus;
+      paymentMethod?: PaymentMethod;
+      reference?: string | null;
+      notes?: string | null;
+    },
+  ) => {
+    const { data } = await api.post<{ salary: ProjectSalaryEntryDTO }>(`/projects/${projectId}/finance/salaries`, payload);
+    return data.salary;
+  },
+  generateSalarySheet: async (projectId: number, payload: { payMonth: string; copyFromMonth?: string }) => {
+    const { data } = await api.post<{ createdCount: number }>(`/projects/${projectId}/finance/salaries/generate`, payload);
+    return data;
+  },
+  updateSalaryEntry: async (
+    projectId: number,
+    salaryId: number,
+    payload: Partial<{
+      payMonth: string;
+      userId: number | null;
+      payeeName: string;
+      payeeRole: string | null;
+      baseSalary: number;
+      bonus: number;
+      allowance: number;
+      deductions: number;
+      status: SalaryStatus;
+      paymentMethod: PaymentMethod;
+      reference: string | null;
+      notes: string | null;
+    }>,
+  ) => {
+    const { data } = await api.patch<{ salary: ProjectSalaryEntryDTO }>(
+      `/projects/${projectId}/finance/salaries/${salaryId}`,
+      payload,
+    );
+    return data.salary;
+  },
+  deleteSalaryEntry: async (projectId: number, salaryId: number) => {
+    await api.delete(`/projects/${projectId}/finance/salaries/${salaryId}`);
   },
 };
 

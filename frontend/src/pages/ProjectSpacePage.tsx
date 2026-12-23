@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Clock, FileText, FolderLock, Kanban, Pencil, Plus, ShieldAlert, Trash2, Users } from 'lucide-react';
+import { Clock, FileText, FolderLock, Kanban, Pencil, Plus, ShieldAlert, Trash2, Users, Wallet } from 'lucide-react';
 import axios from 'axios';
 import { labelsApi, projectsApi, tasksApi } from '../api/client';
 import { useAuthStore } from '../store/auth.store';
@@ -18,10 +18,11 @@ import { ProjectMembersModal } from '../components/projects/ProjectMembersModal'
 import { EditProjectModal } from '../components/projects/EditProjectModal';
 import { ProjectHoursModal } from '../components/projects/ProjectHoursModal';
 import { ProjectSheetsView } from '../components/projects/ProjectSheetsView';
+import { ProjectFinanceView } from '../components/projects/ProjectFinanceView';
 import type { TaskStatus, TaskView, UserSummary } from '../types';
 import { descriptionToPlain } from '../components/editor/model';
 
-type ProjectTab = 'tasks' | 'sheets';
+type ProjectTab = 'tasks' | 'sheets' | 'finance';
 
 export function ProjectSpacePage() {
   const { id } = useParams();
@@ -32,7 +33,8 @@ export function ProjectSpacePage() {
   const currentUser = useAuthStore((s) => s.user);
   const { openAssignModal, openTaskDrawer, pushToast } = useUIStore();
 
-  const activeTab: ProjectTab = searchParams.get('tab') === 'sheets' ? 'sheets' : 'tasks';
+  const rawTab = searchParams.get('tab');
+  const activeTab: ProjectTab = rawTab === 'sheets' ? 'sheets' : rawTab === 'finance' ? 'finance' : 'tasks';
   const rawSheetParam = Number(searchParams.get('sheet'));
   const selectedSheetId = Number.isInteger(rawSheetParam) && rawSheetParam > 0 ? rawSheetParam : null;
 
@@ -40,6 +42,9 @@ export function ProjectSpacePage() {
     const next = new URLSearchParams(searchParams);
     if (tab === 'tasks') {
       next.delete('tab');
+      next.delete('sheet');
+    } else if (tab === 'finance') {
+      next.set('tab', 'finance');
       next.delete('sheet');
     } else {
       next.set('tab', 'sheets');
@@ -428,10 +433,29 @@ export function ProjectSpacePage() {
               {project.sheetCount ?? 0}
             </span>
           </button>
+
+          {project.permissions.canEdit && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'finance'}
+              onClick={() => setActiveTab('finance')}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                activeTab === 'finance'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+              }`}
+            >
+              <Wallet className="h-3.5 w-3.5" />
+              Finance &amp; Payroll
+            </button>
+          )}
         </div>
       </div>
 
-      {activeTab === 'sheets' ? (
+      {activeTab === 'finance' ? (
+        <ProjectFinanceView project={project} />
+      ) : activeTab === 'sheets' ? (
         <ProjectSheetsView
           project={project}
           selectedSheetId={selectedSheetId}

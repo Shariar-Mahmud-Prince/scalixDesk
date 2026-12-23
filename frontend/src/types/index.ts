@@ -254,6 +254,81 @@ export interface GlobalSearchResponse {
   users: UserSummary[];
 }
 
+export type FinanceEntryType = 'INCOME' | 'EXPENSE';
+export type FinanceEntryStatus = 'PAID' | 'PENDING' | 'CANCELLED';
+export type PaymentMethod = 'BANK_TRANSFER' | 'CASH' | 'CARD' | 'MOBILE_BANKING' | 'PAYPAL' | 'WISE' | 'OTHER';
+export type SalaryStatus = 'DRAFT' | 'APPROVED' | 'PAID';
+export type SupportedCurrency = 'BDT' | 'USD' | 'EUR' | 'GBP' | 'INR' | 'CAD' | 'AUD';
+
+export interface ProjectFinanceEntryDTO {
+  id: number;
+  projectId: number;
+  type: FinanceEntryType;
+  title: string;
+  category: string;
+  amount: number;
+  entryDate: string;
+  status: FinanceEntryStatus;
+  paymentMethod: PaymentMethod;
+  reference: string | null;
+  notes: string | null;
+  createdBy: UserSummary | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectSalaryEntryDTO {
+  id: number;
+  projectId: number;
+  payMonth: string;
+  userId: number | null;
+  payeeName: string;
+  payeeRole: string | null;
+  baseSalary: number;
+  bonus: number;
+  allowance: number;
+  deductions: number;
+  netPay: number;
+  loggedHours: number;
+  status: SalaryStatus;
+  paymentMethod: PaymentMethod;
+  reference: string | null;
+  notes: string | null;
+  paidAt: string | null;
+  user: UserSummary | null;
+  createdBy: UserSummary | null;
+  approvedBy: UserSummary | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FinanceSummaryDTO {
+  totalIncomePaid: number;
+  totalIncomePending: number;
+  totalExpensePaid: number;
+  totalExpensePending: number;
+  totalPayrollPaid: number;
+  totalPayrollCommitted: number;
+  totalOutflowPaid: number;
+  netProfit: number;
+  profitMarginPct: number | null;
+  budget: number | null;
+  budgetUtilizationPct: number | null;
+}
+
+export interface ProjectFinanceOverviewDTO {
+  currency: string;
+  budget: number | null;
+  selectedMonth: string | null;
+  summary: FinanceSummaryDTO;
+  expenseByCategory: Array<{ category: string; amount: number }>;
+  incomeByCategory: Array<{ category: string; amount: number }>;
+  monthlyTrend: Array<{ month: string; income: number; expenses: number; payroll: number; net: number }>;
+  entries: ProjectFinanceEntryDTO[];
+  salaries: ProjectSalaryEntryDTO[];
+  availableMonths: string[];
+}
+
 export interface CommentDTO {
   id: number;
   taskId: number;

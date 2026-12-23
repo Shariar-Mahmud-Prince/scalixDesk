@@ -1,26 +1,43 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { ProjectMemberRole } from '@prisma/client';
+import { ProjectMemberRole, SalaryStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { asyncHandler } from '../utils/asyncHandler';
 import { validate } from '../middleware/validate';
 import { currentUser } from '../middleware/auth';
 import {
   addMemberSchema,
+  createFinanceEntrySchema,
   createProjectSchema,
   createProjectSheetSchema,
+  createSalaryEntrySchema,
   createSheetCommentSchema,
+  generateSalarySheetSchema,
   idParam,
+  projectFinanceEntryParams,
   projectMemberParams,
+  projectSalaryEntryParams,
   projectSheetCommentParams,
   projectSheetParams,
   projectSheetRevisionParams,
+  updateFinanceEntrySchema,
   updateMemberSchema,
+  updateProjectFinanceSettingsSchema,
   updateProjectSchema,
   updateProjectSheetSchema,
+  updateSalaryEntrySchema,
 } from '../validation/schemas';
 import { badRequest, conflict, forbidden, notFound } from '../utils/errors';
 import { getAccessibleProjects, requireProjectAccess, toProjectDetail } from '../services/project.service';
+import {
+  canManageProjectFinance,
+  computeNetPay,
+  financeEntryInclude,
+  getProjectFinanceOverview,
+  salaryEntryInclude,
+  toFinanceEntryDTO,
+  toSalaryEntryDTO,
+} from '../services/project-finance.service';
 import {
   computeProjectSheetPermissions,
   extractMentionedUserIds,
@@ -649,6 +666,346 @@ router.delete(
 
     await prisma.projectSheetComment.delete({ where: { id: commentId } });
     realtime.emit('sheets.changed', { projectId, sheetId, actorId: user.id });
+    res.status(204).end();
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Project Finance (P&L, Income & Expenses Ledger, Monthly Salary Sheets)
+// Strict RBAC: Only Workspace Admins and Project Owners/Creators.
+// ---------------------------------------------------------------------------
+
+router.get(
+  '/:id/finance',
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+    if (!canManageProjectFinance(user, project, myRole)) {
+      throw forbidden('Only project owners and administrators can access project finances and salary sheets');
+    }
+
+    const month = typeof req.query.month === 'string' ? req.query.month : null;
+    const payrollMonth = typeof req.query.payrollMonth === 'string' ? req.query.payrollMonth : null;
+    const overview = await getProjectFinanceOverview(projectId, { month, payrollMonth });
+    res.json(overview);
+  }),
+);
+
+router.patch(
+  '/:id/finance/settings',
+  validate({ params: idParam, body: updateProjectFinanceSettingsSchema }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+    if (!canManageProjectFinance(user, project, myRole)) {
+      throw forbidden('Only project owners and administrators can update finance settings');
+    }
+
+    const body = req.body as z.infer<typeof updateProjectFinanceSettingsSchema>;
+    const updated = await prisma.project.update({
+      where: { id: projectId },
+      data: {
+        ...(body.currency !== undefined ? { currency: body.currency } : {}),
+        ...(body.budget !== undefined ? { budget: body.budget } : {}),
+      },
+      select: { currency: true, budget: true },
+    });
+
+    await invalidate.projects({ projectIds: [projectId] });
+    res.json({
+      currency: updated.currency,
+      budget: updated.budget ? Number(updated.budget.toString()) : null,
+    });
+  }),
+);
+
+router.post(
+  '/:id/finance/entries',
+  validate({ params: idParam, body: createFinanceEntrySchema }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+    if (!canManageProjectFinance(user, project, myRole)) {
+      throw forbidden('Only project owners and administrators can manage project finances');
+    }
+
+    const body = req.body as z.infer<typeof createFinanceEntrySchema>;
+    const created = await prisma.projectFinanceEntry.create({
+      data: {
+        projectId,
+        type: body.type,
+        title: body.title,
+        category: body.category,
+        amount: body.amount,
+        entryDate: body.entryDate,
+        status: body.status,
+        paymentMethod: body.paymentMethod,
+        reference: body.reference ?? null,
+        notes: body.notes ?? null,
+        createdById: user.id,
+      },
+      include: financeEntryInclude,
+    });
+
+    realtime.emit('projects.changed', { projectId, actorId: user.id });
+    res.status(201).json({ entry: toFinanceEntryDTO(created) });
+  }),
+);
+
+router.patch(
+  '/:id/finance/entries/:entryId',
+  validate({ params: projectFinanceEntryParams, body: updateFinanceEntrySchema }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const entryId = Number(req.params.entryId);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+    if (!canManageProjectFinance(user, project, myRole)) {
+      throw forbidden('Only project owners and administrators can manage project finances');
+    }
+
+    const existing = await prisma.projectFinanceEntry.findFirst({ where: { id: entryId, projectId } });
+    if (!existing) throw notFound('Finance entry not found');
+
+    const body = req.body as z.infer<typeof updateFinanceEntrySchema>;
+    const updated = await prisma.projectFinanceEntry.update({
+      where: { id: entryId },
+      data: {
+        ...(body.type !== undefined ? { type: body.type } : {}),
+        ...(body.title !== undefined ? { title: body.title } : {}),
+        ...(body.category !== undefined ? { category: body.category } : {}),
+        ...(body.amount !== undefined ? { amount: body.amount } : {}),
+        ...(body.entryDate !== undefined ? { entryDate: body.entryDate } : {}),
+        ...(body.status !== undefined ? { status: body.status } : {}),
+        ...(body.paymentMethod !== undefined ? { paymentMethod: body.paymentMethod } : {}),
+        ...(body.reference !== undefined ? { reference: body.reference } : {}),
+        ...(body.notes !== undefined ? { notes: body.notes } : {}),
+      },
+      include: financeEntryInclude,
+    });
+
+    realtime.emit('projects.changed', { projectId, actorId: user.id });
+    res.json({ entry: toFinanceEntryDTO(updated) });
+  }),
+);
+
+router.delete(
+  '/:id/finance/entries/:entryId',
+  validate({ params: projectFinanceEntryParams }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const entryId = Number(req.params.entryId);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+    if (!canManageProjectFinance(user, project, myRole)) {
+      throw forbidden('Only project owners and administrators can manage project finances');
+    }
+
+    const existing = await prisma.projectFinanceEntry.findFirst({ where: { id: entryId, projectId }, select: { id: true } });
+    if (!existing) throw notFound('Finance entry not found');
+
+    await prisma.projectFinanceEntry.delete({ where: { id: entryId } });
+    realtime.emit('projects.changed', { projectId, actorId: user.id });
+    res.status(204).end();
+  }),
+);
+
+// Salary Sheet / Payroll endpoints
+router.post(
+  '/:id/finance/salaries',
+  validate({ params: idParam, body: createSalaryEntrySchema }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+    if (!canManageProjectFinance(user, project, myRole)) {
+      throw forbidden('Only project owners and administrators can manage salary sheets');
+    }
+
+    const body = req.body as z.infer<typeof createSalaryEntrySchema>;
+    const netPay = computeNetPay(body.baseSalary, body.bonus, body.allowance, body.deductions);
+
+    const created = await prisma.projectSalaryEntry.create({
+      data: {
+        projectId,
+        payMonth: body.payMonth,
+        userId: body.userId ?? null,
+        payeeName: body.payeeName,
+        payeeRole: body.payeeRole ?? null,
+        baseSalary: body.baseSalary,
+        bonus: body.bonus,
+        allowance: body.allowance,
+        deductions: body.deductions,
+        netPay,
+        status: body.status,
+        paymentMethod: body.paymentMethod,
+        reference: body.reference ?? null,
+        notes: body.notes ?? null,
+        paidAt: body.status === SalaryStatus.PAID ? new Date() : null,
+        approvedById: body.status === SalaryStatus.APPROVED || body.status === SalaryStatus.PAID ? user.id : null,
+        createdById: user.id,
+      },
+      include: salaryEntryInclude,
+    });
+
+    realtime.emit('projects.changed', { projectId, actorId: user.id });
+    res.status(201).json({ salary: toSalaryEntryDTO(created) });
+  }),
+);
+
+router.post(
+  '/:id/finance/salaries/generate',
+  validate({ params: idParam, body: generateSalarySheetSchema }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+    if (!canManageProjectFinance(user, project, myRole)) {
+      throw forbidden('Only project owners and administrators can generate salary sheets');
+    }
+
+    const { payMonth, copyFromMonth } = req.body as z.infer<typeof generateSalarySheetSchema>;
+    const existingRows = await prisma.projectSalaryEntry.findMany({
+      where: { projectId, payMonth },
+      select: { userId: true, payeeName: true },
+    });
+    const existingUserIds = new Set(existingRows.map((r) => r.userId).filter((id): id is number => id !== null));
+    const existingNames = new Set(existingRows.map((r) => r.payeeName.toLowerCase()));
+
+    let createdCount = 0;
+
+    if (copyFromMonth) {
+      const sourceRows = await prisma.projectSalaryEntry.findMany({
+        where: { projectId, payMonth: copyFromMonth },
+      });
+      for (const src of sourceRows) {
+        if ((src.userId && existingUserIds.has(src.userId)) || existingNames.has(src.payeeName.toLowerCase())) continue;
+        const base = Number(src.baseSalary.toString());
+        const allowance = Number(src.allowance.toString());
+        const deductions = Number(src.deductions.toString());
+        await prisma.projectSalaryEntry.create({
+          data: {
+            projectId,
+            payMonth,
+            userId: src.userId,
+            payeeName: src.payeeName,
+            payeeRole: src.payeeRole,
+            baseSalary: base,
+            bonus: 0,
+            allowance,
+            deductions,
+            netPay: computeNetPay(base, 0, allowance, deductions),
+            status: SalaryStatus.DRAFT,
+            paymentMethod: src.paymentMethod,
+            createdById: user.id,
+          },
+        });
+        createdCount += 1;
+      }
+    } else {
+      const uniqueMembers = new Map<number, { id: number; name: string; designation: string | null }>();
+      uniqueMembers.set(project.createdBy.id, project.createdBy);
+      for (const m of project.members) uniqueMembers.set(m.user.id, m.user);
+
+      for (const member of uniqueMembers.values()) {
+        if (existingUserIds.has(member.id)) continue;
+        await prisma.projectSalaryEntry.create({
+          data: {
+            projectId,
+            payMonth,
+            userId: member.id,
+            payeeName: member.name,
+            payeeRole: member.designation,
+            baseSalary: 0,
+            bonus: 0,
+            allowance: 0,
+            deductions: 0,
+            netPay: 0,
+            status: SalaryStatus.DRAFT,
+            createdById: user.id,
+          },
+        });
+        createdCount += 1;
+      }
+    }
+
+    realtime.emit('projects.changed', { projectId, actorId: user.id });
+    res.status(201).json({ createdCount });
+  }),
+);
+
+router.patch(
+  '/:id/finance/salaries/:salaryId',
+  validate({ params: projectSalaryEntryParams, body: updateSalaryEntrySchema }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const salaryId = Number(req.params.salaryId);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+    if (!canManageProjectFinance(user, project, myRole)) {
+      throw forbidden('Only project owners and administrators can update salary sheets');
+    }
+
+    const existing = await prisma.projectSalaryEntry.findFirst({ where: { id: salaryId, projectId } });
+    if (!existing) throw notFound('Salary entry not found');
+
+    const body = req.body as z.infer<typeof updateSalaryEntrySchema>;
+    const baseSalary = body.baseSalary ?? Number(existing.baseSalary.toString());
+    const bonus = body.bonus ?? Number(existing.bonus.toString());
+    const allowance = body.allowance ?? Number(existing.allowance.toString());
+    const deductions = body.deductions ?? Number(existing.deductions.toString());
+    const netPay = computeNetPay(baseSalary, bonus, allowance, deductions);
+    const nextStatus = body.status ?? existing.status;
+
+    const updated = await prisma.projectSalaryEntry.update({
+      where: { id: salaryId },
+      data: {
+        ...(body.payMonth !== undefined ? { payMonth: body.payMonth } : {}),
+        ...(body.userId !== undefined ? { userId: body.userId } : {}),
+        ...(body.payeeName !== undefined ? { payeeName: body.payeeName } : {}),
+        ...(body.payeeRole !== undefined ? { payeeRole: body.payeeRole } : {}),
+        baseSalary,
+        bonus,
+        allowance,
+        deductions,
+        netPay,
+        status: nextStatus,
+        ...(body.paymentMethod !== undefined ? { paymentMethod: body.paymentMethod } : {}),
+        ...(body.reference !== undefined ? { reference: body.reference } : {}),
+        ...(body.notes !== undefined ? { notes: body.notes } : {}),
+        ...(body.status === SalaryStatus.PAID && !existing.paidAt ? { paidAt: new Date() } : {}),
+        ...(body.status && body.status !== SalaryStatus.PAID ? { paidAt: null } : {}),
+        ...(body.status === SalaryStatus.APPROVED || body.status === SalaryStatus.PAID ? { approvedById: user.id } : {}),
+      },
+      include: salaryEntryInclude,
+    });
+
+    realtime.emit('projects.changed', { projectId, actorId: user.id });
+    res.json({ salary: toSalaryEntryDTO(updated) });
+  }),
+);
+
+router.delete(
+  '/:id/finance/salaries/:salaryId',
+  validate({ params: projectSalaryEntryParams }),
+  asyncHandler(async (req, res) => {
+    const user = currentUser(req);
+    const projectId = Number(req.params.id);
+    const salaryId = Number(req.params.salaryId);
+    const { project, myRole } = await requireProjectAccess(projectId, user);
+    if (!canManageProjectFinance(user, project, myRole)) {
+      throw forbidden('Only project owners and administrators can delete salary entries');
+    }
+
+    const existing = await prisma.projectSalaryEntry.findFirst({ where: { id: salaryId, projectId }, select: { id: true } });
+    if (!existing) throw notFound('Salary entry not found');
+
+    await prisma.projectSalaryEntry.delete({ where: { id: salaryId } });
+    realtime.emit('projects.changed', { projectId, actorId: user.id });
     res.status(204).end();
   }),
 );

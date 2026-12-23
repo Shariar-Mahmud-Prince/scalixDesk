@@ -66,6 +66,33 @@ enum SecretCategory {
   OTHER
 }
 
+enum FinanceEntryType {
+  INCOME
+  EXPENSE
+}
+
+enum FinanceEntryStatus {
+  PAID
+  PENDING
+  CANCELLED
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  CASH
+  CARD
+  MOBILE_BANKING
+  PAYPAL
+  WISE
+  OTHER
+}
+
+enum SalaryStatus {
+  DRAFT
+  APPROVED
+  PAID
+}
+
 model User {
   id           Int      @id @default(autoincrement())
   name         String   @db.VarChar(120)
@@ -102,6 +129,10 @@ model User {
   updatedSheets       ProjectSheet[]         @relation("ProjectSheetUpdater")
   sheetRevisions      ProjectSheetRevision[] @relation("SheetRevisionAuthor")
   sheetComments       ProjectSheetComment[]  @relation("SheetCommentAuthor")
+  createdFinance      ProjectFinanceEntry[]  @relation("FinanceEntryCreator")
+  salaryEntries       ProjectSalaryEntry[]   @relation("SalaryPayee")
+  createdSalaries     ProjectSalaryEntry[]   @relation("SalaryCreator")
+  approvedSalaries    ProjectSalaryEntry[]   @relation("SalaryApprover")
 
   @@index([department])
   @@index([isActive])
@@ -113,16 +144,20 @@ model Project {
   name        String        @db.VarChar(150)
   description String?       @db.Text
   status      ProjectStatus @default(ACTIVE)
+  currency    String        @default("BDT") @db.VarChar(8)
+  budget      Decimal?      @db.Decimal(14, 2)
   createdById Int           @map("created_by_id")
   createdAt   DateTime      @default(now()) @map("created_at")
   updatedAt   DateTime      @updatedAt @map("updated_at")
 
-  createdBy User            @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  members   ProjectMember[]
-  tasks     Task[]
-  workLogs  WorkLogEntry[]
-  sheets    ProjectSheet[]
-  labels    TaskLabel[]
+  createdBy      User                  @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  members        ProjectMember[]
+  tasks          Task[]
+  workLogs       WorkLogEntry[]
+  sheets         ProjectSheet[]
+  labels         TaskLabel[]
+  financeEntries ProjectFinanceEntry[]
+  salaryEntries  ProjectSalaryEntry[]
 
   @@index([createdById])
   @@index([status])
@@ -531,4 +566,60 @@ model TaskLabelLink {
   @@id([taskId, labelId])
   @@index([labelId])
   @@map("task_label_links")
+}
+
+model ProjectFinanceEntry {
+  id            Int                @id @default(autoincrement())
+  projectId     Int                @map("project_id")
+  type          FinanceEntryType
+  title         String             @db.VarChar(200)
+  category      String             @db.VarChar(60)
+  amount        Decimal            @db.Decimal(14, 2)
+  entryDate     String             @map("entry_date") @db.VarChar(10)
+  status        FinanceEntryStatus @default(PAID)
+  paymentMethod PaymentMethod      @default(BANK_TRANSFER) @map("payment_method")
+  reference     String?            @db.VarChar(120)
+  notes         String?            @db.VarChar(1000)
+  createdById   Int?               @map("created_by_id")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy User?   @relation("FinanceEntryCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([projectId, entryDate])
+  @@index([projectId, type, status])
+  @@map("project_finance_entries")
+}
+
+model ProjectSalaryEntry {
+  id            Int           @id @default(autoincrement())
+  projectId     Int           @map("project_id")
+  payMonth      String        @map("pay_month") @db.VarChar(7)
+  userId        Int?          @map("user_id")
+  payeeName     String        @map("payee_name") @db.VarChar(120)
+  payeeRole     String?       @map("payee_role") @db.VarChar(100)
+  baseSalary    Decimal       @map("base_salary") @db.Decimal(12, 2)
+  bonus         Decimal       @default(0) @db.Decimal(12, 2)
+  allowance     Decimal       @default(0) @db.Decimal(12, 2)
+  deductions    Decimal       @default(0) @db.Decimal(12, 2)
+  netPay        Decimal       @map("net_pay") @db.Decimal(12, 2)
+  status        SalaryStatus  @default(DRAFT)
+  paymentMethod PaymentMethod @default(BANK_TRANSFER) @map("payment_method")
+  reference     String?       @db.VarChar(120)
+  notes         String?       @db.VarChar(1000)
+  paidAt        DateTime?     @map("paid_at")
+  createdById   Int?          @map("created_by_id")
+  approvedById  Int?          @map("approved_by_id")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user       User?   @relation("SalaryPayee", fields: [userId], references: [id], onDelete: SetNull)
+  createdBy  User?   @relation("SalaryCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedBy User?   @relation("SalaryApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@index([projectId, payMonth])
+  @@index([userId])
+  @@map("project_salary_entries")
 }

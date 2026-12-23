@@ -1,5 +1,16 @@
 import { z } from 'zod';
-import { DevicePlatform, ProjectMemberRole, ProjectStatus, Role, TaskPriority, TaskStatus } from '@prisma/client';
+import {
+  DevicePlatform,
+  FinanceEntryStatus,
+  FinanceEntryType,
+  PaymentMethod,
+  ProjectMemberRole,
+  ProjectStatus,
+  Role,
+  SalaryStatus,
+  TaskPriority,
+  TaskStatus,
+} from '@prisma/client';
 import { isValidTimeZone } from '../utils/timezone';
 
 export const idParam = z.object({ id: z.coerce.number().int().positive() });
@@ -21,6 +32,14 @@ export const projectSheetCommentParams = z.object({
   id: z.coerce.number().int().positive(),
   sheetId: z.coerce.number().int().positive(),
   commentId: z.coerce.number().int().positive(),
+});
+export const projectFinanceEntryParams = z.object({
+  id: z.coerce.number().int().positive(),
+  entryId: z.coerce.number().int().positive(),
+});
+export const projectSalaryEntryParams = z.object({
+  id: z.coerce.number().int().positive(),
+  salaryId: z.coerce.number().int().positive(),
 });
 export const taskSubtaskParams = z.object({
   id: z.coerce.number().int().positive(),
@@ -273,6 +292,86 @@ export const createLabelSchema = z.object({
 
 export const setTaskLabelsSchema = z.object({
   labelIds: z.array(z.number().int().positive()).max(20),
+});
+
+// ---------------------------------------------------------------------------
+// Project Finance (Income, Expenses & Salary Sheets)
+// ---------------------------------------------------------------------------
+
+export const SUPPORTED_CURRENCIES = ['BDT', 'USD', 'EUR', 'GBP', 'INR', 'CAD', 'AUD'] as const;
+const moneyAmount = z.coerce.number().finite().min(0).max(999_999_999.99);
+const positiveMoneyAmount = z.coerce.number().finite().positive().max(999_999_999.99);
+const payMonthString = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Month must be YYYY-MM');
+const isoDateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD');
+
+export const updateProjectFinanceSettingsSchema = z
+  .object({
+    currency: z.enum(SUPPORTED_CURRENCIES).optional(),
+    budget: z.union([z.coerce.number().finite().min(0).max(999_999_999.99), z.null()]).optional(),
+  })
+  .refine((d) => d.currency !== undefined || d.budget !== undefined, { message: 'No finance settings to update' });
+
+export const createFinanceEntrySchema = z.object({
+  type: z.nativeEnum(FinanceEntryType),
+  title: trimmed(1, 200),
+  category: trimmed(1, 60),
+  amount: positiveMoneyAmount,
+  entryDate: isoDateString,
+  status: z.nativeEnum(FinanceEntryStatus).default(FinanceEntryStatus.PAID),
+  paymentMethod: z.nativeEnum(PaymentMethod).default(PaymentMethod.BANK_TRANSFER),
+  reference: optionalText(120),
+  notes: optionalText(1000),
+});
+
+export const updateFinanceEntrySchema = z
+  .object({
+    type: z.nativeEnum(FinanceEntryType).optional(),
+    title: trimmed(1, 200).optional(),
+    category: trimmed(1, 60).optional(),
+    amount: positiveMoneyAmount.optional(),
+    entryDate: isoDateString.optional(),
+    status: z.nativeEnum(FinanceEntryStatus).optional(),
+    paymentMethod: z.nativeEnum(PaymentMethod).optional(),
+    reference: optionalText(120).optional(),
+    notes: optionalText(1000).optional(),
+  })
+  .refine((d) => Object.values(d).some((v) => v !== undefined), { message: 'No fields to update' });
+
+export const createSalaryEntrySchema = z.object({
+  payMonth: payMonthString,
+  userId: z.number().int().positive().nullable().optional(),
+  payeeName: trimmed(1, 120),
+  payeeRole: optionalText(100),
+  baseSalary: moneyAmount,
+  bonus: moneyAmount.default(0),
+  allowance: moneyAmount.default(0),
+  deductions: moneyAmount.default(0),
+  status: z.nativeEnum(SalaryStatus).default(SalaryStatus.DRAFT),
+  paymentMethod: z.nativeEnum(PaymentMethod).default(PaymentMethod.BANK_TRANSFER),
+  reference: optionalText(120),
+  notes: optionalText(1000),
+});
+
+export const updateSalaryEntrySchema = z
+  .object({
+    payMonth: payMonthString.optional(),
+    userId: z.number().int().positive().nullable().optional(),
+    payeeName: trimmed(1, 120).optional(),
+    payeeRole: optionalText(100).optional(),
+    baseSalary: moneyAmount.optional(),
+    bonus: moneyAmount.optional(),
+    allowance: moneyAmount.optional(),
+    deductions: moneyAmount.optional(),
+    status: z.nativeEnum(SalaryStatus).optional(),
+    paymentMethod: z.nativeEnum(PaymentMethod).optional(),
+    reference: optionalText(120).optional(),
+    notes: optionalText(1000).optional(),
+  })
+  .refine((d) => Object.values(d).some((v) => v !== undefined), { message: 'No fields to update' });
+
+export const generateSalarySheetSchema = z.object({
+  payMonth: payMonthString,
+  copyFromMonth: payMonthString.optional(),
 });
 
 // ---------------------------------------------------------------------------
