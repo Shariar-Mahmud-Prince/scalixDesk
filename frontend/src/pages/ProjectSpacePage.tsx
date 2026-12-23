@@ -417,7 +417,7 @@ export function ProjectSpacePage() {
             }`}
           >
             <FileText className="h-3.5 w-3.5" />
-            Planning Sheets
+            Planning
             <span
               className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                 activeTab === 'sheets'

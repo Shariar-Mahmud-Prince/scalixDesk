@@ -566,7 +566,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
           <div className="flex items-center gap-2">
             <FileText className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-              Planning Sheets
+              Planning
             </h2>
             <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
               {sheets.length}
@@ -725,9 +725,13 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
                       <span>Updated {formatRelativeTime(activeSheet.updatedAt)}</span>
                     )}
                   </div>
-                ) : (
+                ) : project.status === 'ARCHIVED' ? (
                   <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                     Archived · Read-only
+                  </span>
+                ) : (
+                  <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-200">
+                    View &amp; comment only · Created by {activeSheet.createdBy?.name ?? 'teammate'}
                   </span>
                 )}
               </div>
@@ -1050,7 +1054,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
                     )}
                   </div>
 
-                  {activeSheet.permissions.canEdit && (
+                  {activeSheet.permissions.canComment && (
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();

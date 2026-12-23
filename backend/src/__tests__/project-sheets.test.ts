@@ -12,45 +12,46 @@ describe('Project sheet permissions', () => {
   const activeProject = { createdById: owner.id, status: ProjectStatus.ACTIVE };
   const archivedProject = { createdById: owner.id, status: ProjectStatus.ARCHIVED };
 
-  it('allows any project member to edit sheets, and allows creator/owner/admin to delete', () => {
+  it('allows only the plan creator to edit while all project members can view and comment', () => {
     const sheetByA = { createdById: memberA.id };
 
     expect(computeProjectSheetPermissions(memberA, activeProject, ProjectMemberRole.MEMBER, sheetByA)).toEqual({
       canEdit: true,
+      canComment: true,
       canDelete: true,
     });
 
     expect(computeProjectSheetPermissions(memberB, activeProject, ProjectMemberRole.MEMBER, sheetByA)).toEqual({
-      canEdit: true,
+      canEdit: false,
+      canComment: true,
       canDelete: false,
     });
 
     expect(computeProjectSheetPermissions(owner, activeProject, ProjectMemberRole.OWNER, sheetByA)).toEqual({
-      canEdit: true,
-      canDelete: true,
+      canEdit: false,
+      canComment: true,
+      canDelete: false,
     });
 
     expect(computeProjectSheetPermissions(admin, activeProject, null, sheetByA)).toEqual({
-      canEdit: true,
+      canEdit: false,
+      canComment: true,
       canDelete: true,
     });
   });
 
-  it('makes sheets read-only on archived projects while still allowing admins to delete', () => {
+  it('makes plans read-only and disables commenting on archived projects while admins can still delete', () => {
     const sheetByA = { createdById: memberA.id };
 
     expect(computeProjectSheetPermissions(memberA, archivedProject, ProjectMemberRole.MEMBER, sheetByA)).toEqual({
       canEdit: false,
-      canDelete: false,
-    });
-
-    expect(computeProjectSheetPermissions(owner, archivedProject, ProjectMemberRole.OWNER, sheetByA)).toEqual({
-      canEdit: false,
+      canComment: false,
       canDelete: false,
     });
 
     expect(computeProjectSheetPermissions(admin, archivedProject, null, sheetByA)).toEqual({
       canEdit: false,
+      canComment: false,
       canDelete: true,
     });
   });

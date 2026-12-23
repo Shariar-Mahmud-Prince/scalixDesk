@@ -12,6 +12,9 @@ vi.mock('../../api/client', () => ({
     createSheet: vi.fn(),
     updateSheet: vi.fn(),
     deleteSheet: vi.fn(),
+    listSheetComments: vi.fn(),
+    addSheetComment: vi.fn(),
+    deleteSheetComment: vi.fn(),
   },
 }));
 
@@ -84,7 +87,7 @@ describe('ProjectSheetsView', () => {
       updatedBy: userA,
       createdAt: '2026-12-23T10:00:00.000Z',
       updatedAt: '2026-12-23T10:00:00.000Z',
-      permissions: { canEdit: true, canDelete: true },
+      permissions: { canEdit: true, canComment: true, canDelete: true },
     };
 
     vi.mocked(projectsApi.listSheets).mockResolvedValue([]);
@@ -107,6 +110,56 @@ describe('ProjectSheetsView', () => {
     expect(onSelectSheet).toHaveBeenCalledWith(101);
   });
 
+  it('allows non-creator project members to view and comment, without editing', async () => {
+    const user = userEvent.setup();
+    const sheet: ProjectSheetDTO = {
+      id: 150,
+      projectId: baseProject.id,
+      parentId: null,
+      title: 'Q1 Launch Plan',
+      icon: '🚀',
+      content: '<!--sdx--><p>Shared roadmap details</p>',
+      isPinned: false,
+      commentCount: 0,
+      revisionCount: 0,
+      createdById: userA.id,
+      updatedById: userA.id,
+      createdBy: userA,
+      updatedBy: userA,
+      createdAt: '2026-12-23T10:00:00.000Z',
+      updatedAt: '2026-12-23T10:00:00.000Z',
+      permissions: { canEdit: false, canComment: true, canDelete: false },
+    };
+
+    vi.mocked(projectsApi.listSheets).mockResolvedValue([sheet]);
+    vi.mocked(projectsApi.listSheetComments).mockResolvedValue([]);
+    vi.mocked(projectsApi.addSheetComment).mockResolvedValue({
+      id: 1,
+      sheetId: 150,
+      content: 'Looks great!',
+      user: userA,
+      createdAt: '2026-12-23T11:00:00.000Z',
+      canDelete: true,
+    });
+
+    renderWithQuery(
+      <ProjectSheetsView project={baseProject} selectedSheetId={150} onSelectSheet={vi.fn()} />,
+    );
+
+    expect(await screen.findByText(/View & comment only · Created by Maya Editor/i)).toBeInTheDocument();
+    expect(screen.getByText('Shared roadmap details')).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Untitled Sheet')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Comments/i }));
+    const commentInput = await screen.findByPlaceholderText(/Write a comment/i);
+    await user.type(commentInput, 'Looks great!');
+    await user.click(screen.getByRole('button', { name: /Send comment/i }));
+
+    await waitFor(() => {
+      expect(projectsApi.addSheetComment).toHaveBeenCalledWith(baseProject.id, 150, 'Looks great!');
+    });
+  });
+
   it('renders existing sheet in read-only mode when project is archived', async () => {
     const archivedProject: ProjectDetail = { ...baseProject, status: 'ARCHIVED', sheetCount: 1 };
     const sheet: ProjectSheetDTO = {
@@ -125,7 +178,7 @@ describe('ProjectSheetsView', () => {
       updatedBy: userA,
       createdAt: '2026-12-23T10:00:00.000Z',
       updatedAt: '2026-12-23T10:00:00.000Z',
-      permissions: { canEdit: false, canDelete: false },
+      permissions: { canEdit: false, canComment: false, canDelete: false },
     };
 
     vi.mocked(projectsApi.listSheets).mockResolvedValue([sheet]);

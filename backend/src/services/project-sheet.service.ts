@@ -22,17 +22,17 @@ export type ProjectSheetRow = Prisma.ProjectSheetGetPayload<{ include: typeof pr
 export function computeProjectSheetPermissions(
   user: Pick<AuthUser, 'id' | 'role'>,
   project: { createdById: number; status: ProjectStatus | string },
-  myRole: ProjectMemberRole | null,
+  _myRole: ProjectMemberRole | null,
   sheet: { createdById: number | null },
 ): ProjectSheetPermissions {
   const isAdmin = user.role === Role.ADMIN;
   const isArchived = project.status === ProjectStatus.ARCHIVED;
-  const isProjectOwner = project.createdById === user.id || myRole === ProjectMemberRole.OWNER;
   const isSheetCreator = sheet.createdById !== null && sheet.createdById === user.id;
 
   return {
-    canEdit: !isArchived,
-    canDelete: isAdmin || (!isArchived && (isProjectOwner || isSheetCreator)),
+    canEdit: !isArchived && isSheetCreator,
+    canComment: !isArchived,
+    canDelete: isAdmin || (!isArchived && isSheetCreator),
   };
 }
 

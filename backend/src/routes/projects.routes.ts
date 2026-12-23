@@ -399,7 +399,13 @@ router.patch(
     if (!existing) throw notFound('Planning sheet not found');
 
     const perms = computeProjectSheetPermissions(user, project, myRole, existing);
-    if (!perms.canEdit) throw forbidden('Archived project planning sheets are read-only');
+    if (!perms.canEdit) {
+      throw forbidden(
+        project.status === 'ARCHIVED'
+          ? 'Archived project plans are read-only'
+          : 'Only the creator of this plan can edit or modify it',
+      );
+    }
 
     const body = req.body as z.infer<typeof updateProjectSheetSchema>;
 
@@ -464,7 +470,7 @@ router.delete(
 
     const perms = computeProjectSheetPermissions(user, project, myRole, existing);
     if (!perms.canDelete) {
-      throw forbidden('Only the sheet creator, project owner, or an administrator can delete this sheet');
+      throw forbidden('Only the creator of this plan or an administrator can delete it');
     }
 
     await prisma.projectSheet.delete({ where: { id: sheetId } });
@@ -513,9 +519,14 @@ router.post(
 
     const existing = await prisma.projectSheet.findFirst({
       where: { id: sheetId, projectId },
-      select: { id: true, title: true, icon: true, content: true, updatedById: true },
+      select: { id: true, title: true, icon: true, content: true, createdById: true, updatedById: true },
     });
     if (!existing) throw notFound('Planning sheet not found');
+
+    const perms = computeProjectSheetPermissions(user, project, myRole, existing);
+    if (!perms.canEdit) {
+      throw forbidden('Only the creator of this plan can restore a previous version');
+    }
 
     const revision = await prisma.projectSheetRevision.findFirst({
       where: { id: revisionId, sheetId },
