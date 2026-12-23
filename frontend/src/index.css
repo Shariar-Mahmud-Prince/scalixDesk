@@ -608,6 +608,24 @@
   color: inherit;
 }
 
+.command-results [role="option"][aria-selected="true"] {
+  background-color: #e0e7ff;
+  color: #3730a3;
+}
+.dark .command-results [role="option"][aria-selected="true"] {
+  background-color: #312e81;
+  color: #e0e7ff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 @media print {
   aside,
   header,

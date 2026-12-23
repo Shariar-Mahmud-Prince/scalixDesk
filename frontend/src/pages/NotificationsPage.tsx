@@ -5,6 +5,8 @@ import { Bell, CheckCheck, Clock, MessageSquare, Sparkles } from 'lucide-react';
 import { notificationsApi } from '../api/client';
 import { useUIStore } from '../store/ui.store';
 import { formatRelativeTime } from '../lib/format';
+import { QueryError } from '../components/ui/QueryError';
+import { getErrorMessage } from '../lib/api';
 import type { PersistedNotificationDTO } from '../types';
 
 const TYPE_STYLES: Record<string, { bg: string; label: string }> = {
@@ -18,10 +20,10 @@ const TYPE_STYLES: Record<string, { bg: string; label: string }> = {
 export function NotificationsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { openTaskDrawer } = useUIStore();
+  const { openTaskDrawer, pushToast } = useUIStore();
   const [unreadOnly, setUnreadOnly] = useState(false);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['notifications', { unreadOnly, limit: 60 }],
     queryFn: () => notificationsApi.list({ limit: 60, unreadOnly }),
     refetchInterval: 20_000,
@@ -30,11 +32,13 @@ export function NotificationsPage() {
   const markReadMutation = useMutation({
     mutationFn: (id: number) => notificationsApi.markRead(id),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+    onError: (error) => pushToast('error', getErrorMessage(error, 'Unable to mark notification as read')),
   });
 
   const markAllReadMutation = useMutation({
     mutationFn: () => notificationsApi.markAllRead(),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+    onError: (error) => pushToast('error', getErrorMessage(error, 'Unable to mark notifications as read')),
   });
 
   const handleOpen = (notif: PersistedNotificationDTO) => {
@@ -101,6 +105,8 @@ export function NotificationsPage() {
       <div className="glass-panel divide-y divide-slate-100 overflow-hidden dark:divide-slate-800">
         {isLoading ? (
           <div className="py-12 text-center text-xs text-slate-400">Loading notifications...</div>
+        ) : isError && !data ? (
+          <QueryError title="Unable to load notifications" onRetry={() => void refetch()} retrying={isFetching} />
         ) : notifications.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-800">

@@ -20,6 +20,7 @@ import { useUIStore } from '../store/ui.store';
 import { compareTasksDoneFirst, formatActivity, formatDueDate, formatRelativeTime, isOverdue, partitionDoneTasks } from '../lib/format';
 import { DueCountdown } from '../components/tasks/DueCountdown';
 import { Avatar } from '../components/ui/Avatar';
+import { QueryError } from '../components/ui/QueryError';
 import { PriorityBadge, ProjectStatusBadge, StatusBadge } from '../components/ui/Badge';
 
 export function DashboardPage() {
@@ -27,10 +28,14 @@ export function DashboardPage() {
   const [delegatedDoneOpen, setDelegatedDoneOpen] = useState(false);
   const { openAssignModal, setNewProjectModalOpen, openTaskDrawer } = useUIStore();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['dashboard'],
     queryFn: dashboardApi.get,
   });
+
+  if (isError && !data) {
+    return <QueryError title="Unable to load your dashboard" onRetry={() => void refetch()} retrying={isFetching} />;
+  }
 
   if (isLoading || !data) {
     return (
@@ -101,7 +106,7 @@ export function DashboardPage() {
           </div>
           <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">{stats.myAssignedTotal}</p>
           <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-            {stats.myAssignedByStatus.PENDING} pending · {stats.myAssignedByStatus.IN_PROGRESS} in progress · {stats.myAssignedByStatus.DONE} done
+            {stats.myAssignedByStatus.PENDING} pending · {stats.myAssignedByStatus.IN_PROGRESS} in progress · {stats.myAssignedByStatus.IN_REVIEW} in review · {stats.myAssignedByStatus.DONE} done
           </p>
         </Link>
 

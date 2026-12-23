@@ -18,6 +18,7 @@ function isoKey(year: number, month: number, day: number): string {
 export function TaskCalendarView({ tasks, onSelectTask }: TaskCalendarViewProps) {
   const now = new Date();
   const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() });
+  const [expandedDates, setExpandedDates] = useState<Set<string>>(() => new Set());
 
   const todayKey = isoKey(now.getFullYear(), now.getMonth(), now.getDate());
 
@@ -98,6 +99,32 @@ export function TaskCalendarView({ tasks, onSelectTask }: TaskCalendarViewProps)
           </div>
         </div>
 
+        <div role="region" className="divide-y divide-slate-200/70 sm:hidden dark:divide-slate-800" aria-label="Monthly task agenda">
+          {cells.filter((cell) => cell.inMonth && tasksByDate.has(cell.key)).map((cell) => (
+            <section key={cell.key} className="p-3">
+              <h4 className="mb-2 text-xs font-bold text-slate-600 dark:text-slate-300">
+                {new Date(`${cell.key}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}
+                {cell.key === todayKey && <span className="ml-2 text-indigo-600 dark:text-indigo-300">Today</span>}
+              </h4>
+              <div className="space-y-2">
+                {tasksByDate.get(cell.key)!.map((task) => (
+                  <button key={task.id} type="button" onClick={() => onSelectTask(task)} className="glass-btn flex w-full items-start gap-2 p-3 text-left">
+                    <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${PRIORITY_META[task.priority].dot}`} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words text-xs font-semibold text-slate-900 dark:text-white">{task.title}</span>
+                      <span className="mt-1 block text-[11px] text-slate-500 dark:text-slate-400">{task.assignedTo.name} · {STATUS_META[task.status].label} · {PRIORITY_META[task.priority].label}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+          {!cells.some((cell) => cell.inMonth && tasksByDate.has(cell.key)) && (
+            <p className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">No tasks due this month. Browse another month or check unscheduled tasks below.</p>
+          )}
+        </div>
+
+        <div role="region" className="hidden sm:block" aria-label="Monthly task grid">
         <div className="grid grid-cols-7 border-b border-slate-200/80 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/60">
           {WEEKDAYS.map((day) => (
             <div
@@ -136,7 +163,7 @@ export function TaskCalendarView({ tasks, onSelectTask }: TaskCalendarViewProps)
                 </div>
 
                 <div className="space-y-1">
-                  {dayTasks.slice(0, 3).map((task) => (
+                  {(expandedDates.has(cell.key) ? dayTasks : dayTasks.slice(0, 3)).map((task) => (
                     <button
                       key={task.id}
                       type="button"
@@ -156,12 +183,26 @@ export function TaskCalendarView({ tasks, onSelectTask }: TaskCalendarViewProps)
                     </button>
                   ))}
                   {dayTasks.length > 3 && (
-                    <p className="px-1 text-[10px] font-medium text-slate-400">+{dayTasks.length - 3} more</p>
+                    <button
+                      type="button"
+                      aria-expanded={expandedDates.has(cell.key)}
+                      aria-label={`${expandedDates.has(cell.key) ? 'Show fewer tasks' : `Show ${dayTasks.length - 3} more tasks`} for ${cell.key}`}
+                      onClick={() => setExpandedDates((previous) => {
+                        const next = new Set(previous);
+                        if (next.has(cell.key)) next.delete(cell.key);
+                        else next.add(cell.key);
+                        return next;
+                      })}
+                      className="rounded px-1 py-1 text-[10px] font-semibold text-indigo-600 hover:underline dark:text-indigo-300"
+                    >
+                      {expandedDates.has(cell.key) ? 'Show less' : `+${dayTasks.length - 3} more`}
+                    </button>
                   )}
                 </div>
               </div>
             );
           })}
+        </div>
         </div>
       </div>
 

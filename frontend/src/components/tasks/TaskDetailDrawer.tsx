@@ -5,6 +5,7 @@ import { Calendar, Folder, FolderLock, Image as ImageIcon, Lock, Pencil, Send, S
 import { projectsApi, tasksApi, usersApi } from '../../api/client';
 import { useUIStore } from '../../store/ui.store';
 import { getErrorMessage, resolveMediaUrl } from '../../lib/api';
+import { useDialogFocus } from '../../lib/useDialogFocus';
 import { formatDueDate, formatRelativeTime, isOverdue, PRIORITY_META, STATUS_META, TASK_STATUSES } from '../../lib/format';
 import { DueCountdown } from './DueCountdown';
 import { Avatar } from '../ui/Avatar';
@@ -25,6 +26,7 @@ export function TaskDetailDrawer() {
   const [commentText, setCommentText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const dialogRef = useDialogFocus(activeTaskId !== null, closeTaskDrawer);
 
   // Edit form fields (Admin only)
   const [title, setTitle] = useState('');
@@ -71,15 +73,6 @@ export function TaskDetailDrawer() {
     setStatus(t.status);
     setDueDate(t.dueDate ?? '');
   }, [data?.task]);
-
-  useEffect(() => {
-    if (activeTaskId === null) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && lightboxIndex === null) closeTaskDrawer();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTaskId, lightboxIndex, closeTaskDrawer]);
 
   const invalidateTaskRelated = (
     assigneeIds: Array<number | null | undefined>,
@@ -219,11 +212,8 @@ export function TaskDetailDrawer() {
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) closeTaskDrawer();
       }}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Task details"
     >
-      <div className="glass-modal animate-sheet sm:animate-none pb-safe flex max-h-[92vh] w-full max-w-xl flex-col rounded-t-2xl border-b-0 sm:h-full sm:max-h-none sm:rounded-l-2xl sm:rounded-tr-none sm:border-y-0 sm:border-r-0">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Task details" tabIndex={-1} className="glass-modal animate-sheet sm:animate-none pb-safe flex max-h-[92vh] w-full max-w-xl flex-col rounded-t-2xl border-b-0 sm:h-full sm:max-h-none sm:rounded-l-2xl sm:rounded-tr-none sm:border-y-0 sm:border-r-0">
         <div className="flex justify-center pt-2.5 pb-1 sm:hidden">
           <span className="h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-700" />
         </div>
@@ -631,6 +621,7 @@ export function TaskDetailDrawer() {
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
               placeholder="Write a comment..."
+              aria-label="Write a comment"
               className="glass-input flex-1 px-3 py-2 text-xs"
             />
             <button

@@ -5,6 +5,7 @@ import type { TaskAttachmentDTO } from '../../types';
 import { resolveMediaUrl } from '../../lib/api';
 import { formatRelativeTime } from '../../lib/format';
 import { Avatar } from './Avatar';
+import { useDialogFocus } from '../../lib/useDialogFocus';
 
 interface ImageLightboxProps {
   attachments: TaskAttachmentDTO[];
@@ -28,13 +29,13 @@ export function ImageLightbox({
   onDelete,
 }: ImageLightboxProps) {
   const isOpen = activeIndex !== null && activeIndex >= 0 && activeIndex < attachments.length;
+  const dialogRef = useDialogFocus(isOpen, onClose);
   const current = isOpen ? attachments[activeIndex] : null;
 
   useEffect(() => {
     if (!isOpen || activeIndex === null) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-      else if (e.key === 'ArrowLeft' && attachments.length > 1) {
+      if (e.key === 'ArrowLeft' && attachments.length > 1) {
         onChangeIndex((activeIndex - 1 + attachments.length) % attachments.length);
       } else if (e.key === 'ArrowRight' && attachments.length > 1) {
         onChangeIndex((activeIndex + 1) % attachments.length);
@@ -52,6 +53,8 @@ export function ImageLightbox({
 
   return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="fixed inset-0 z-[100] flex flex-col bg-slate-950/90 backdrop-blur-md"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();

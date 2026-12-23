@@ -40,16 +40,21 @@ const envFile = path.join(backendRoot, '.env');
 const testEnvFile = path.join(backendRoot, '.env.test');
 const fileEnv = fs.existsSync(envFile) ? dotenv.parse(fs.readFileSync(envFile)) : {};
 const testEnv = fs.existsSync(testEnvFile) ? dotenv.parse(fs.readFileSync(testEnvFile)) : {};
-const sourceUrl = testEnv.DATABASE_URL || fileEnv.DATABASE_URL || process.env.DATABASE_URL;
+const sourceUrl = process.env.TEST_DATABASE_URL || testEnv.DATABASE_URL || fileEnv.DATABASE_URL || process.env.DATABASE_URL;
 if (!sourceUrl) {
   throw new Error('DATABASE_URL is required to provision the isolated scalixdesk_test database');
 }
 
 const parts = parseMysqlUrl(sourceUrl);
 const testUrl = mysqlUrl(parts, TEST_DATABASE);
+// Optionally pin a trusted server public key for MySQL 8 authentication without
+// enabling unauthenticated public-key retrieval on the network.
+const serverPublicKeyFile = process.env.TEST_MYSQL_SERVER_PUBLIC_KEY_FILE;
+const mysqlOptions = serverPublicKeyFile ? { serverPublicKey: fs.readFileSync(serverPublicKeyFile) } : {};
 
-if (!testEnv.DATABASE_URL) {
+if (process.env.TEST_DATABASE_URL || !testEnv.DATABASE_URL) {
   const admin = await mysql.createConnection({
+    ...mysqlOptions,
     host: parts.host,
     port: parts.port,
     user: parts.user,
@@ -62,7 +67,7 @@ if (!testEnv.DATABASE_URL) {
   await admin.end();
 }
 
-const probe = await mysql.createConnection(testUrl);
+const probe = await mysql.createConnection({ uri: testUrl, ...mysqlOptions });
 const [rows] = await probe.query('SELECT DATABASE() AS db');
 await probe.end();
 const activeDatabase = (rows as Array<{ db: string }>)[0]?.db;

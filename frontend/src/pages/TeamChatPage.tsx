@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QueryError } from '../components/ui/QueryError';
 import {
   ArrowLeft,
   BellRing,
@@ -55,7 +56,7 @@ function MemberDailyUpdatesView() {
   const [message, setMessage] = useState('');
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['daily-updates-my'],
     queryFn: dailyUpdatesApi.getMy,
     refetchInterval: 20_000,
@@ -110,6 +111,8 @@ function MemberDailyUpdatesView() {
         <div className="flex-1 space-y-5 overflow-y-auto p-4">
           {isLoading ? (
             <div className="py-12 text-center text-xs text-slate-400">Loading your updates...</div>
+          ) : isError && !data ? (
+            <QueryError title="Unable to load your conversation" onRetry={() => void refetch()} retrying={isFetching} />
           ) : updates.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
@@ -215,13 +218,13 @@ function AdminDailyUpdatesInbox() {
   const [replyText, setReplyText] = useState('');
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
-  const { data: inboxData, isLoading: inboxLoading } = useQuery({
+  const { data: inboxData, isLoading: inboxLoading, isError: inboxError, refetch: refetchInbox, isFetching: inboxFetching } = useQuery({
     queryKey: ['daily-updates-admin-inbox'],
     queryFn: dailyUpdatesApi.getAdminInbox,
     refetchInterval: 20_000,
   });
 
-  const { data: threadData, isLoading: threadLoading } = useQuery({
+  const { data: threadData, isLoading: threadLoading, isError: threadError, refetch: refetchThread, isFetching: threadFetching } = useQuery({
     queryKey: ['daily-updates-admin-thread', selectedUserId],
     queryFn: () => dailyUpdatesApi.getAdminThread(selectedUserId!),
     enabled: selectedUserId !== null,
@@ -359,6 +362,8 @@ function AdminDailyUpdatesInbox() {
           <div className="flex-1 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800/80">
             {inboxLoading ? (
               <p className="py-10 text-center text-xs text-slate-400">Loading team inbox...</p>
+            ) : inboxError && !inboxData ? (
+              <QueryError title="Unable to load the team inbox" onRetry={() => void refetchInbox()} retrying={inboxFetching} />
             ) : filteredInbox.length === 0 ? (
               <p className="py-10 text-center text-xs text-slate-400">No matching team members</p>
             ) : (
@@ -502,6 +507,8 @@ function AdminDailyUpdatesInbox() {
               <div className="flex-1 space-y-5 overflow-y-auto p-4">
                 {threadLoading ? (
                   <p className="py-10 text-center text-xs text-slate-400">Loading conversation...</p>
+                ) : threadError && !threadData ? (
+                  <QueryError title="Unable to load this conversation" onRetry={() => void refetchThread()} retrying={threadFetching} />
                 ) : (threadData?.updates.length ?? 0) === 0 ? (
                   <p className="py-12 text-center text-xs text-slate-400">
                     No messages yet. Send one below, or nudge them to log today's work.

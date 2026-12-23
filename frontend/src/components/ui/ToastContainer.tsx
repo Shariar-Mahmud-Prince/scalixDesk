@@ -6,7 +6,7 @@ export function ToastContainer() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="pointer-events-none fixed right-4 bottom-4 z-[60] flex max-w-sm flex-col gap-2">
+    <div className="pointer-events-none fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] left-4 z-[100] ml-auto flex max-w-sm flex-col gap-2 lg:bottom-4">
       {toasts.map((toast) => {
         const icon =
           toast.kind === 'success' ? (
@@ -20,6 +20,7 @@ export function ToastContainer() {
         return (
           <div
             key={toast.id}
+            role={toast.kind === 'error' ? 'alert' : 'status'}
             className="glass-modal pointer-events-auto flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 dark:text-slate-100"
           >
             <span className="mt-0.5">{icon}</span>

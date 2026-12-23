@@ -116,3 +116,30 @@ Implemented in `backend/src/services/cache.service.ts` and `backend/src/services
 6. Open `http://localhost:5173` and sign in with the seeded Admin account from `backend/.env` (`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`).
 
 For production deployment on an Ubuntu VPS (Docker Compose or PM2 + Nginx), see [DEPLOYMENT.md](./DEPLOYMENT.md).
+
+### Fast checks and local port overrides
+
+`pnpm test:unit` runs backend unit tests and frontend tests without MySQL or Redis.
+`pnpm test:integration` runs the database-backed API and security checks. `pnpm test`
+continues to run both categories.
+
+Integration tests always use the isolated `scalixdesk_test` database. Set
+`TEST_DATABASE_URL` to override local test connection credentials without changing
+`.env` or `.env.test`. If MySQL requires a pinned server public key, set
+`TEST_MYSQL_SERVER_PUBLIC_KEY_FILE` to a trusted PEM public-key file; the runner
+does not enable unauthenticated network key retrieval.
+
+If the default API port is unavailable, use matching backend and frontend settings
+in two PowerShell terminals:
+
+```powershell
+$env:PORT = '5400'
+pnpm dev:backend
+```
+
+```powershell
+$env:API_PROXY_TARGET = 'http://127.0.0.1:5400'
+pnpm dev:frontend
+```
+
+The default proxy target remains `http://127.0.0.1:4000`.

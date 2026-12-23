@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QueryError } from '../components/ui/QueryError';
 import { CheckCircle2, Clock, Clapperboard, Download, ExternalLink, MessageSquareText, Pencil, Plus, Trash2 } from 'lucide-react';
 import { boardsApi, projectsApi, usersApi, workLogsApi } from '../api/client';
 import { Modal } from '../components/ui/Modal';
@@ -475,6 +476,8 @@ export function DailyUpdatesPage() {
       <div className="glass-panel overflow-hidden">
         {logsQuery.isLoading ? (
           <p className="px-4 py-12 text-center text-xs text-slate-400">Loading work log...</p>
+        ) : logsQuery.isError && !logsQuery.data ? (
+          <QueryError title="Unable to load work logs" onRetry={() => void logsQuery.refetch()} retrying={logsQuery.isFetching} />
         ) : entries.length === 0 ? (
           <div className="px-4 py-14 text-center">
             <p className="text-sm font-semibold text-slate-900 dark:text-white">No rows in this range</p>

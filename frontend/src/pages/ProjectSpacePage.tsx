@@ -14,6 +14,7 @@ import { TaskFilterBar, type TaskFilters, type ViewMode } from '../components/ta
 import { MemberBoardView } from '../components/tasks/MemberBoardView';
 import { TaskTableView } from '../components/tasks/TaskTableView';
 import { TaskCalendarView } from '../components/tasks/TaskCalendarView';
+import { QueryError } from '../components/ui/QueryError';
 import { ProjectMembersModal } from '../components/projects/ProjectMembersModal';
 import { EditProjectModal } from '../components/projects/EditProjectModal';
 import { ProjectHoursModal } from '../components/projects/ProjectHoursModal';
@@ -488,6 +489,8 @@ export function ProjectSpacePage() {
           {/* Member-Column Board OR Member-Grouped Table OR Calendar */}
           {tasksQuery.isLoading ? (
             <div className="glass-panel h-64 animate-pulse" />
+          ) : tasksQuery.isError && !tasksQuery.data ? (
+            <QueryError title="Unable to load project tasks" onRetry={() => void tasksQuery.refetch()} retrying={tasksQuery.isFetching} />
           ) : viewMode === 'calendar' ? (
             <TaskCalendarView tasks={filteredTasks} onSelectTask={(task) => openTaskDrawer(task.id)} />
           ) : viewMode === 'board' ? (

@@ -14,6 +14,8 @@
     "start": "node backend/dist/src/index.js",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "test:unit": "pnpm --filter scalixdesk-backend test:unit && pnpm --filter scalixdesk-frontend test",
+    "test:integration": "pnpm --filter scalixdesk-backend test:integration",
     "pr-preflight": "pnpm test && pnpm typecheck && pnpm --filter scalixdesk-backend exec tsc -p tsconfig.json && pnpm --filter scalixdesk-frontend build",
     "db:generate": "pnpm --filter scalixdesk-backend prisma:generate",
     "db:migrate": "pnpm --filter scalixdesk-backend prisma:deploy",

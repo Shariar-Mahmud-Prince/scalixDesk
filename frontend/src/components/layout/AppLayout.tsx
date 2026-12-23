@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Capacitor } from '@capacitor/core';
@@ -158,9 +158,11 @@ export function AppLayout() {
   };
 
   const activeWorkspace = workspaceData ?? workspace;
-  if (workspaceData && workspaceData.updatedAt !== workspace.updatedAt) {
-    setWorkspace(workspaceData);
-  }
+  useEffect(() => {
+    if (workspaceData && workspaceData.updatedAt !== workspace.updatedAt) {
+      setWorkspace(workspaceData);
+    }
+  }, [workspaceData, workspace.updatedAt, setWorkspace]);
 
   const themePrefMutation = useMutation({
     mutationFn: (nextTheme: 'light' | 'dark') => profileApi.updatePreferences({ theme: nextTheme }),
@@ -637,7 +639,9 @@ export function AppLayout() {
 
         <main className="flex-1 overflow-y-auto p-3 pb-24 sm:p-6 sm:pb-24 lg:pb-6">
           <div className="mx-auto max-w-[1520px]">
-            <Outlet />
+            <Suspense fallback={<div role="status" className="glass-panel p-8 text-center text-sm text-slate-500">Loading page…</div>}>
+              <Outlet />
+            </Suspense>
           </div>
         </main>
 

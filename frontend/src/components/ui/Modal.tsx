@@ -1,5 +1,6 @@
-import { useEffect, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { useDialogFocus } from '../../lib/useDialogFocus';
 
 interface ModalProps {
   open: boolean;
@@ -18,14 +19,9 @@ const WIDTHS = {
 };
 
 export function Modal({ open, onClose, title, subtitle, size = 'md', children }: ModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  const dialogRef = useDialogFocus(open, onClose);
+  const titleId = useId();
+  const subtitleId = useId();
 
   if (!open) return null;
 
@@ -35,11 +31,14 @@ export function Modal({ open, onClose, title, subtitle, size = 'md', children }:
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={subtitle ? subtitleId : undefined}
+        tabIndex={-1}
         className={`glass-modal animate-sheet sm:animate-popup pb-safe flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl sm:max-h-[90vh] sm:rounded-2xl ${WIDTHS[size]}`}
       >
         <div className="flex justify-center pt-2.5 pb-1 sm:hidden">
@@ -47,8 +46,8 @@ export function Modal({ open, onClose, title, subtitle, size = 'md', children }:
         </div>
         <div className="flex items-start justify-between gap-4 border-b border-slate-200/60 px-5 py-3.5 sm:py-4 dark:border-white/10">
           <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white">{title}</h2>
-            {subtitle && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>}
+            <h2 id={titleId} className="text-base font-semibold text-slate-900 dark:text-white">{title}</h2>
+            {subtitle && <p id={subtitleId} className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>}
           </div>
           <button
             type="button"

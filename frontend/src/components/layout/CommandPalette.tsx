@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -18,6 +18,7 @@ import { dashboardApi } from '../../api/client';
 import { useUIStore } from '../../store/ui.store';
 import { STATUS_META } from '../../lib/format';
 import { Avatar } from '../ui/Avatar';
+import { useDialogFocus } from '../../lib/useDialogFocus';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -30,6 +31,9 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const dialogRef = useDialogFocus(open, onClose);
+  const listId = useId();
+  const searchPending = query.trim() !== debounced;
 
   useEffect(() => {
     if (!open) {
@@ -55,6 +59,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const results = searchQuery.data;
 
   const flatActions = useMemo<Array<() => void>>(() => {
+    if (searchPending || (debounced && searchQuery.isError)) return [];
     if (!debounced) {
       return [
         () => openAssignModal(),
@@ -73,15 +78,20 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       ...results.tasks.map((t) => () => openTaskDrawer(t.id)),
       ...results.users.map((u) => () => navigate(`/boards/${u.id}`)),
     ];
-  }, [debounced, results, navigate, openAssignModal, openTaskDrawer, setNewProjectModalOpen, toggleTheme]);
+  }, [searchPending, searchQuery.isError, debounced, results, navigate, openAssignModal, openTaskDrawer, setNewProjectModalOpen, toggleTheme]);
+
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [debounced, results]);
+
+  useEffect(() => {
+    if (open) document.getElementById(`${listId}-${selectedIndex}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [open, selectedIndex, listId]);
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-        return;
-      }
+      if (e.isComposing || !(e.target instanceof HTMLInputElement)) return;
       if (flatActions.length === 0) return;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
@@ -107,6 +117,12 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     onClose();
     fn();
   };
+  const optionProps = (index: number) => ({
+    id: `${listId}-${index}`,
+    role: 'option',
+    'aria-selected': selectedIndex === index,
+    onMouseEnter: () => setSelectedIndex(index),
+  });
 
   return (
     <div
@@ -115,10 +131,16 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="glass-modal animate-popup w-full max-w-xl overflow-hidden rounded-2xl">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Search workspace" tabIndex={-1} className="glass-modal animate-popup w-full max-w-xl overflow-hidden rounded-2xl">
         <div className="flex items-center gap-2.5 border-b border-slate-200/80 px-4 py-3 dark:border-slate-800">
           <Search className="h-4 w-4 shrink-0 text-indigo-500" />
           <input
+            role="combobox"
+            aria-label="Search workspace"
+            aria-expanded={true}
+            aria-autocomplete="list"
+            aria-controls={listId}
+            aria-activedescendant={flatActions.length > 0 ? `${listId}-${selectedIndex}` : undefined}
             autoFocus
             type="text"
             value={query}
@@ -136,12 +158,15 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
           </button>
         </div>
 
-        <div className="max-h-[60vh] overflow-y-auto p-2">
-          {!debounced ? (
+        <div id={listId} role="listbox" aria-label="Search results and actions" aria-busy={searchPending || searchQuery.isFetching} className="command-results max-h-[60vh] overflow-y-auto p-2">
+          {searchPending ? (
+            <p role="status" className="py-8 text-center text-xs text-slate-400">Searching...</p>
+          ) : !debounced ? (
             <div className="space-y-1">
               <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Quick Actions</p>
               <button
                 type="button"
+                {...optionProps(0)}
                 onClick={() => run(() => openAssignModal())}
                 className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 dark:text-slate-200 dark:hover:bg-indigo-500/15"
               >
@@ -150,6 +175,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               </button>
               <button
                 type="button"
+                {...optionProps(1)}
                 onClick={() => run(() => setNewProjectModalOpen(true))}
                 className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 dark:text-slate-200 dark:hover:bg-indigo-500/15"
               >
@@ -158,6 +184,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               </button>
               <button
                 type="button"
+                {...optionProps(2)}
                 onClick={() => run(() => navigate('/daily-updates'))}
                 className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 dark:text-slate-200 dark:hover:bg-indigo-500/15"
               >
@@ -166,6 +193,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               </button>
               <button
                 type="button"
+                {...optionProps(3)}
                 onClick={() => run(() => toggleTheme())}
                 className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 dark:text-slate-200 dark:hover:bg-indigo-500/15"
               >
@@ -176,6 +204,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               <p className="mt-2 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Navigation</p>
               <button
                 type="button"
+                {...optionProps(4)}
                 onClick={() => run(() => navigate('/'))}
                 className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
               >
@@ -184,6 +213,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               </button>
               <button
                 type="button"
+                {...optionProps(5)}
                 onClick={() => run(() => navigate('/team'))}
                 className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
               >
@@ -192,6 +222,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               </button>
               <button
                 type="button"
+                {...optionProps(6)}
                 onClick={() => run(() => navigate('/settings'))}
                 className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
               >
@@ -201,6 +232,11 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             </div>
           ) : searchQuery.isLoading ? (
             <p className="py-8 text-center text-xs text-slate-400">Searching...</p>
+          ) : searchQuery.isError ? (
+            <div role="alert" className="space-y-3 py-8 text-center text-xs text-slate-500">
+              <p>Search is unavailable. Please try again.</p>
+              <button type="button" onClick={() => void searchQuery.refetch()} disabled={searchQuery.isFetching} className="glass-btn px-3 py-2">Try again</button>
+            </div>
           ) : !results ||
             (results.projects.length === 0 &&
               results.sheets.length === 0 &&
@@ -212,9 +248,10 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               {results.projects.length > 0 && (
                 <div>
                   <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Projects</p>
-                  {results.projects.map((p) => (
+                  {results.projects.map((p, index) => (
                     <button
                       key={p.id}
+                      {...optionProps(0 + index)}
                       type="button"
                       onClick={() => run(() => navigate(`/projects/${p.id}`))}
                       className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-indigo-50 dark:text-slate-100 dark:hover:bg-indigo-500/15"
@@ -230,9 +267,10 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               {results.sheets.length > 0 && (
                 <div>
                   <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Planning Sheets</p>
-                  {results.sheets.map((s) => (
+                  {results.sheets.map((s, index) => (
                     <button
                       key={s.id}
+                      {...optionProps(results.projects.length + index)}
                       type="button"
                       onClick={() => run(() => navigate(`/projects/${s.projectId}?tab=sheets&sheet=${s.id}`))}
                       className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-indigo-50 dark:text-slate-100 dark:hover:bg-indigo-500/15"
@@ -248,9 +286,10 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               {results.tasks.length > 0 && (
                 <div>
                   <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Tasks</p>
-                  {results.tasks.map((t) => (
+                  {results.tasks.map((t, index) => (
                     <button
                       key={t.id}
+                      {...optionProps(results.projects.length + results.sheets.length + index)}
                       type="button"
                       onClick={() => run(() => openTaskDrawer(t.id))}
                       className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-indigo-50 dark:text-slate-100 dark:hover:bg-indigo-500/15"
@@ -269,9 +308,10 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               {results.users.length > 0 && (
                 <div>
                   <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Team Members</p>
-                  {results.users.map((u) => (
+                  {results.users.map((u, index) => (
                     <button
                       key={u.id}
+                      {...optionProps(results.projects.length + results.sheets.length + results.tasks.length + index)}
                       type="button"
                       onClick={() => run(() => navigate(`/boards/${u.id}`))}
                       className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-indigo-50 dark:text-slate-100 dark:hover:bg-indigo-500/15"

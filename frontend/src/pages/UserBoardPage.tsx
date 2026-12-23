@@ -11,6 +11,7 @@ import { Avatar } from '../components/ui/Avatar';
 import { TaskFilterBar, type TaskFilters, type ViewMode } from '../components/tasks/TaskFilterBar';
 import { MemberBoardView } from '../components/tasks/MemberBoardView';
 import { TaskTableView } from '../components/tasks/TaskTableView';
+import { TaskCalendarView } from '../components/tasks/TaskCalendarView';
 import type { TaskStatus, TaskView, UserSummary } from '../types';
 import { descriptionToPlain } from '../components/editor/model';
 
@@ -18,6 +19,7 @@ export function UserBoardPage() {
   const { userId } = useParams();
   const boardUserId = Number(userId);
   const currentUser = useAuthStore((s) => s.user);
+  const allowAssigneeStatusUpdate = useAuthStore((s) => s.settings.allowAssigneeStatusUpdate);
   const { openAssignModal, openTaskDrawer, pushToast } = useUIStore();
   const queryClient = useQueryClient();
 
@@ -183,7 +185,7 @@ export function UserBoardPage() {
           {currentUser?.role !== 'ADMIN' && (
             <span className="inline-flex items-center gap-1 rounded-lg border border-white/60 bg-white/40 px-2.5 py-1.5 text-[11px] font-medium text-slate-600 backdrop-blur-md dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
               <Lock className="h-3 w-3" />
-              {isOwnBoard ? 'You can update task status' : 'Read-only status'}
+              {isOwnBoard && allowAssigneeStatusUpdate ? 'You can update task status' : 'Read-only status'}
             </span>
           )}
           {boardOwner.isActive && (
@@ -206,12 +208,15 @@ export function UserBoardPage() {
         filters={filters}
         onFiltersChange={setFilters}
         creators={creators}
+        presetKey={`board-${boardUserId}`}
         totalCount={tasks.length}
         filteredCount={filteredTasks.length}
       />
 
       {/* Member Board Column OR Member-Grouped Table */}
-      {viewMode === 'board' ? (
+      {viewMode === 'calendar' ? (
+        <TaskCalendarView tasks={filteredTasks} onSelectTask={(task) => openTaskDrawer(task.id)} />
+      ) : viewMode === 'board' ? (
         <MemberBoardView
           members={[boardOwner]}
           tasks={filteredTasks}

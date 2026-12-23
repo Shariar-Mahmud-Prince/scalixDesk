@@ -21,6 +21,21 @@ interface SavedFilterPreset {
   filters: TaskFilters;
 }
 
+function isSavedFilterPreset(value: unknown): value is SavedFilterPreset {
+  if (!value || typeof value !== 'object') return false;
+  const preset = value as Partial<SavedFilterPreset>;
+  const filters = preset.filters;
+  const isId = (id: unknown) => id === 'ALL' || (typeof id === 'number' && Number.isInteger(id) && id > 0);
+  return typeof preset.id === 'string' && typeof preset.name === 'string' &&
+    Boolean(filters && typeof filters === 'object' &&
+      typeof filters.search === 'string' &&
+      ['ALL', ...TASK_STATUSES].includes(filters.status) &&
+      ['ALL', 'URGENT', 'HIGH', 'MEDIUM', 'LOW'].includes(filters.priority) &&
+      isId(filters.createdById) &&
+      (filters.labelId === undefined || isId(filters.labelId)) &&
+      (filters.department === undefined || typeof filters.department === 'string'));
+}
+
 interface TaskFilterBarProps {
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
@@ -52,7 +67,8 @@ export function TaskFilterBar({
   useEffect(() => {
     try {
       const raw = localStorage.getItem(storageKey);
-      if (raw) setPresets(JSON.parse(raw) as SavedFilterPreset[]);
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      setPresets(Array.isArray(parsed) ? parsed.filter(isSavedFilterPreset).slice(-8) : []);
     } catch {
       setPresets([]);
     }
@@ -123,6 +139,7 @@ export function TaskFilterBar({
               type="text"
               value={filters.search}
               onChange={(e) => onFiltersChange({ ...filters, search: e.target.value })}
+              aria-label="Search tasks"
               placeholder="Search tasks..."
               className="glass-input h-8 w-44 pr-3 pl-8 text-xs sm:w-52"
             />
@@ -213,6 +230,7 @@ export function TaskFilterBar({
           <button
             type="button"
             onClick={() => onViewModeChange('board')}
+            aria-pressed={viewMode === 'board'}
             className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
               viewMode === 'board'
                 ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'
@@ -225,6 +243,7 @@ export function TaskFilterBar({
           <button
             type="button"
             onClick={() => onViewModeChange('table')}
+            aria-pressed={viewMode === 'table'}
             className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
               viewMode === 'table'
                 ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'
@@ -237,6 +256,7 @@ export function TaskFilterBar({
           <button
             type="button"
             onClick={() => onViewModeChange('calendar')}
+            aria-pressed={viewMode === 'calendar'}
             className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
               viewMode === 'calendar'
                 ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'
