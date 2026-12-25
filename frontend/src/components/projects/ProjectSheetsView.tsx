@@ -75,6 +75,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
   const [draftIcon, setDraftIcon] = useState('📄');
   const [draftContent, setDraftContent] = useState('');
   const [baseUpdatedAt, setBaseUpdatedAt] = useState<string | null>(null);
+  const [baseVersion, setBaseVersion] = useState<number | null>(null);
   const [editorResetKey, setEditorResetKey] = useState(0);
   const [isDirty, setIsDirty] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -89,7 +90,9 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
     icon: string;
     content: string;
     expectedUpdatedAt: string | null;
+    expectedVersion: number | null;
   } | null>(null);
+  const flushSaveRef = useRef<(() => void) | null>(null);
 
   const projectMembers = useMemo<UserSummary[]>(() => {
     const seen = new Map<number, UserSummary>();
@@ -169,6 +172,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
         isPinned?: boolean;
         parentId?: number | null;
         expectedUpdatedAt?: string;
+        expectedVersion?: number;
         force?: boolean;
       };
     }) => projectsApi.updateSheet(project.id, sheetId, payload),
@@ -182,11 +186,17 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
       });
       if (draftSheetId === updated.id) {
         setBaseUpdatedAt(updated.updatedAt);
+        setBaseVersion(updated.version);
       }
       setConflictSheet(null);
       if (!pendingDraftRef.current || pendingDraftRef.current.sheetId !== updated.id) {
         setIsDirty(false);
         setSaveState('saved');
+      }
+      if (pendingDraftRef.current?.sheetId === updated.id) {
+        pendingDraftRef.current.expectedUpdatedAt = updated.updatedAt;
+        pendingDraftRef.current.expectedVersion = updated.version;
+        window.setTimeout(() => flushSaveRef.current?.(), 0);
       }
     },
     onError: (err) => {
@@ -203,7 +213,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
 
   const renameMutation = useMutation({
     mutationFn: ({ sheet, title }: { sheet: ProjectSheetDTO; title: string }) =>
-      projectsApi.updateSheet(project.id, sheet.id, { title: title.trim(), expectedUpdatedAt: sheet.updatedAt }),
+      projectsApi.updateSheet(project.id, sheet.id, { title: title.trim(), expectedUpdatedAt: sheet.updatedAt, expectedVersion: sheet.version }),
     onSuccess: (updated) => {
       queryClient.setQueryData<ProjectSheetDTO[]>(['project-sheets', project.id], (previous) =>
         sortSheets((previous ?? []).map((sheet) => sheet.id === updated.id ? updated : sheet)),
@@ -211,6 +221,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
       if (draftSheetId === updated.id) {
         setDraftTitle(updated.title);
         setBaseUpdatedAt(updated.updatedAt);
+        setBaseVersion(updated.version);
       }
       void queryClient.invalidateQueries({ queryKey: ['global-search'] });
       setRenamingSheet(null);
@@ -234,6 +245,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
             icon: draftIcon,
             content: draftContent,
             expectedUpdatedAt: baseUpdatedAt,
+            expectedVersion: baseVersion,
           }
         : null);
       if (!target) return;
@@ -251,13 +263,15 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
           title: cleanTitle,
           icon: target.icon,
           content: target.content,
-          ...(target.expectedUpdatedAt && !force ? { expectedUpdatedAt: target.expectedUpdatedAt } : {}),
+          ...(!force && target.expectedVersion !== null ? { expectedVersion: target.expectedVersion } : {}),
+          ...(!force && target.expectedVersion === null && target.expectedUpdatedAt ? { expectedUpdatedAt: target.expectedUpdatedAt } : {}),
           ...(force ? { force: true } : {}),
         },
       });
     },
-    [activeSheet, baseUpdatedAt, draftContent, draftIcon, draftTitle, pushToast, updateMutation],
+    [activeSheet, baseUpdatedAt, baseVersion, draftContent, draftIcon, draftTitle, pushToast, updateMutation],
   );
+  flushSaveRef.current = flushSave;
 
   useEffect(() => {
     return () => {
@@ -274,6 +288,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
       setDraftIcon('📄');
       setDraftContent('');
       setBaseUpdatedAt(null);
+      setBaseVersion(null);
       setIsDirty(false);
       setSaveState('idle');
       setConflictSheet(null);
@@ -285,6 +300,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
       setDraftIcon(activeSheet.icon);
       setDraftContent(activeSheet.content);
       setBaseUpdatedAt(activeSheet.updatedAt);
+      setBaseVersion(activeSheet.version);
       setIsDirty(false);
       setSaveState('idle');
       setEmojiPickerOpen(false);
@@ -304,6 +320,28 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeSheet, flushSave]);
 
+  useEffect(() => {
+    const onFocus = () => {
+      if (!activeSheet || isDirty || pendingDraftRef.current || updateMutation.isPending) return;
+      void projectsApi.getSheet(project.id, activeSheet.id).then((latest) => {
+        queryClient.setQueryData<ProjectSheetDTO[]>(['project-sheets', project.id], (previous) =>
+          sortSheets((previous ?? []).map((sheet) => sheet.id === latest.id ? latest : sheet)),
+        );
+        if (draftSheetId === latest.id && !pendingDraftRef.current) {
+          setDraftTitle(latest.title);
+          setDraftIcon(latest.icon);
+          setDraftContent(latest.content);
+          setBaseUpdatedAt(latest.updatedAt);
+          setBaseVersion(latest.version);
+          setEditorResetKey((key) => key + 1);
+          setSaveState('idle');
+        }
+      }).catch(() => undefined);
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [activeSheet, draftSheetId, isDirty, project.id, queryClient, updateMutation.isPending]);
+
   const scheduleAutosave = (sheetId: number, nextTitle: string, nextIcon: string, nextContent: string) => {
     pendingDraftRef.current = {
       sheetId,
@@ -311,6 +349,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
       icon: nextIcon,
       content: nextContent,
       expectedUpdatedAt: baseUpdatedAt,
+      expectedVersion: baseVersion,
     };
     setIsDirty(true);
     setSaveState('idle');
@@ -373,6 +412,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
       setDraftIcon(restored.icon);
       setDraftContent(restored.content);
       setBaseUpdatedAt(restored.updatedAt);
+      setBaseVersion(restored.version);
       setEditorResetKey((k) => k + 1);
       setIsDirty(false);
       setHistoryOpen(false);
@@ -438,7 +478,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
     if (!sheet.permissions.canEdit) return;
     updateMutation.mutate({
       sheetId: sheet.id,
-      payload: { isPinned: !sheet.isPinned },
+      payload: { isPinned: !sheet.isPinned, expectedVersion: sheet.version },
     });
   };
 
@@ -878,7 +918,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
                   <span>
-                    <strong>{conflictSheet.updatedBy?.name ?? 'A teammate'}</strong> updated this sheet while you were editing.
+                    <strong>{conflictSheet.updatedBy?.name ?? 'Someone'}</strong> updated this sheet while you were editing.
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -889,6 +929,7 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
                       setDraftIcon(conflictSheet.icon);
                       setDraftContent(conflictSheet.content);
                       setBaseUpdatedAt(conflictSheet.updatedAt);
+                      setBaseVersion(conflictSheet.version);
                       setEditorResetKey((k) => k + 1);
                       setIsDirty(false);
                       setConflictSheet(null);
@@ -896,14 +937,31 @@ export function ProjectSheetsView({ project, selectedSheetId, onSelectSheet }: P
                     }}
                     className="rounded-lg bg-white px-2.5 py-1 font-semibold text-amber-900 shadow-2xs hover:bg-amber-100"
                   >
-                    Reload latest
+                    Load latest
                   </button>
                   <button
                     type="button"
-                    onClick={() => flushSave(true)}
+                    onClick={() => {
+                      setBaseUpdatedAt(conflictSheet.updatedAt);
+                      setBaseVersion(conflictSheet.version);
+                      setConflictSheet(null);
+                      setIsDirty(true);
+                      pendingDraftRef.current = { sheetId: conflictSheet.id, title: draftTitle, icon: draftIcon, content: draftContent, expectedUpdatedAt: conflictSheet.updatedAt, expectedVersion: conflictSheet.version };
+                      flushSave();
+                    }}
+                    className="rounded-lg border border-amber-400 px-2.5 py-1 font-semibold text-amber-900 hover:bg-amber-100 dark:text-amber-100"
+                  >
+                    Keep mine
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      createMutation.mutate({ title: `${draftTitle.trim() || 'Untitled Sheet'} (copy)`, icon: draftIcon, content: draftContent });
+                      setConflictSheet(null);
+                    }}
                     className="rounded-lg bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-500"
                   >
-                    Overwrite with mine
+                    Save mine as a copy
                   </button>
                 </div>
               </div>

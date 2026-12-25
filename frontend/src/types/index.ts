@@ -213,6 +213,7 @@ export interface ProjectSheetDTO {
   icon: string;
   content: string;
   isPinned: boolean;
+    version: number;
   commentCount: number;
   revisionCount: number;
   createdById: number | null;

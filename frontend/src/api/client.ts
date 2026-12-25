@@ -454,6 +454,7 @@ export const projectsApi = {
       isPinned?: boolean;
       parentId?: number | null;
       expectedUpdatedAt?: string;
+      expectedVersion?: number;
       force?: boolean;
     },
   ) => {

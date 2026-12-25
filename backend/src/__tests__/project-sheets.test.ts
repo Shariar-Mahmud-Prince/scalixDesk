@@ -76,7 +76,8 @@ describe('Project sheet validation schemas', () => {
 
   it('rejects empty update payloads and oversized content', () => {
     expect(updateProjectSheetSchema.safeParse({}).success).toBe(false);
-    expect(updateProjectSheetSchema.safeParse({ title: 'Q1 Roadmap' }).success).toBe(true);
+    expect(updateProjectSheetSchema.safeParse({ title: 'Q1 Roadmap', expectedVersion: 1 }).success).toBe(true);
+    expect(updateProjectSheetSchema.safeParse({ title: 'Q1 Roadmap', expectedVersion: 0 }).success).toBe(false);
     expect(createProjectSheetSchema.safeParse({ content: 'a'.repeat(SHEET_CONTENT_MAX + 1) }).success).toBe(false);
   });
 });

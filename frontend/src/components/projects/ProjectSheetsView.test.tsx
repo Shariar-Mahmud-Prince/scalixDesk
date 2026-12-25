@@ -9,6 +9,7 @@ import type { ProjectDetail, ProjectSheetDTO, UserSummary } from '../../types';
 vi.mock('../../api/client', () => ({
   projectsApi: {
     listSheets: vi.fn(),
+    getSheet: vi.fn(),
     createSheet: vi.fn(),
     updateSheet: vi.fn(),
     deleteSheet: vi.fn(),
@@ -73,7 +74,7 @@ describe('ProjectSheetsView', () => {
     const user = userEvent.setup();
     const sheet: ProjectSheetDTO = {
       id: 170, projectId: baseProject.id, parentId: null, title: 'Original plan', icon: '📄',
-      content: '<!--sdx--><p>Keep this content</p>', isPinned: false, commentCount: 0, revisionCount: 0,
+      content: '<!--sdx--><p>Keep this content</p>', isPinned: false, version: 1, commentCount: 0, revisionCount: 0,
       createdById: userA.id, updatedById: userA.id, createdBy: userA, updatedBy: userA,
       createdAt: '2026-12-23T10:00:00.000Z', updatedAt: '2026-12-23T10:00:00.000Z',
       permissions: { canEdit: false, canRename: true, canComment: true, canDelete: false },
@@ -87,7 +88,7 @@ describe('ProjectSheetsView', () => {
     await user.type(title, 'New delivery plan');
     await user.click(screen.getByRole('button', { name: 'Save title' }));
     await waitFor(() => expect(projectsApi.updateSheet).toHaveBeenCalledWith(baseProject.id, 170, {
-      title: 'New delivery plan', expectedUpdatedAt: sheet.updatedAt,
+      title: 'New delivery plan', expectedUpdatedAt: sheet.updatedAt, expectedVersion: sheet.version,
     }));
     expect(await screen.findByRole('heading', { name: 'New delivery plan' })).toBeInTheDocument();
     expect(screen.getByText('Keep this content')).toBeInTheDocument();
@@ -103,6 +104,7 @@ describe('ProjectSheetsView', () => {
       icon: '🗺️',
       content: '<!--sdx--><h2>Scope &amp; Deliverables</h2>',
       isPinned: false,
+      version: 1,
       commentCount: 0,
       revisionCount: 0,
       createdById: userA.id,
@@ -144,6 +146,7 @@ describe('ProjectSheetsView', () => {
       icon: '🚀',
       content: '<!--sdx--><p>Shared roadmap details</p>',
       isPinned: false,
+      version: 1,
       commentCount: 0,
       revisionCount: 0,
       createdById: userA.id,
@@ -194,6 +197,7 @@ describe('ProjectSheetsView', () => {
       icon: '✅',
       content: '<!--sdx--><p>Final QA sign-off</p>',
       isPinned: true,
+      version: 1,
       commentCount: 0,
       revisionCount: 0,
       createdById: userA.id,

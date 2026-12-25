@@ -424,7 +424,7 @@ router.patch(
 
     const perms = computeProjectSheetPermissions(user, project, myRole, existing);
     const body = req.body as z.infer<typeof updateProjectSheetSchema>;
-    const renameOnly = body.title !== undefined && Object.keys(body).every((key) => key === 'title' || key === 'expectedUpdatedAt');
+    const renameOnly = body.title !== undefined && Object.keys(body).every((key) => key === 'title' || key === 'expectedUpdatedAt' || key === 'expectedVersion');
     if (!perms.canEdit && !(perms.canRename && renameOnly)) {
       throw forbidden(
         project.status === 'ARCHIVED'
@@ -433,18 +433,15 @@ router.patch(
       );
     }
 
-    // Optimistic concurrency guard: warn when another teammate saved a newer version
-    if (body.expectedUpdatedAt && !body.force) {
-      const expectedMs = new Date(body.expectedUpdatedAt).getTime();
-      const actualMs = existing.updatedAt.getTime();
-      if (Number.isFinite(expectedMs) && actualMs - expectedMs > 1000 && existing.updatedById !== user.id) {
-        res.status(409).json({
-          error: 'This sheet was updated by another teammate. Reload the latest version or overwrite it.',
-          code: 'SHEET_CONFLICT',
-          latestSheet: toProjectSheetDTO(existing, user, project, myRole),
-        });
-        return;
-      }
+    const expectedVersion = body.expectedVersion;
+    const stale = !body.force && expectedVersion !== existing.version;
+    if (stale) {
+      res.status(409).json({
+        error: 'This sheet was updated after your copy was loaded. Load the latest version or save your copy separately.',
+        code: 'SHEET_CONFLICT',
+        latestSheet: toProjectSheetDTO(existing, user, project, myRole),
+      });
+      return;
     }
 
     if (body.parentId !== undefined) {
@@ -459,18 +456,46 @@ router.patch(
       await maybeSaveRevisionSnapshot(existing, user.id, Boolean(body.force));
     }
 
-    const updated = await prisma.projectSheet.update({
-      where: { id: sheetId },
-      data: {
-        ...(body.title !== undefined ? { title: body.title } : {}),
-        ...(body.icon !== undefined ? { icon: body.icon } : {}),
-        ...(body.content !== undefined ? { content: body.content } : {}),
-        ...(body.isPinned !== undefined ? { isPinned: body.isPinned } : {}),
-        ...(body.parentId !== undefined ? { parentId: body.parentId } : {}),
-        updatedById: user.id,
-      },
-      include: projectSheetInclude,
+    const updated = await prisma.$transaction(async (tx) => {
+      const result = await tx.projectSheet.updateMany({
+        where: {
+          id: sheetId,
+          ...(!body.force ? { version: expectedVersion } : {}),
+        },
+        data: {
+          ...(body.title !== undefined ? { title: body.title } : {}),
+          ...(body.icon !== undefined ? { icon: body.icon } : {}),
+          ...(body.content !== undefined ? { content: body.content } : {}),
+          ...(body.isPinned !== undefined ? { isPinned: body.isPinned } : {}),
+          ...(body.parentId !== undefined ? { parentId: body.parentId } : {}),
+          version: { increment: 1 },
+          updatedById: user.id,
+        },
+      });
+      if (result.count === 0) return null;
+      if (contentChanged) {
+        await tx.projectSheetRevision.create({
+          data: {
+            sheetId,
+            title: existing.title,
+            icon: existing.icon,
+            content: existing.content,
+            savedById: existing.updatedById ?? user.id,
+          },
+        });
+      }
+      return tx.projectSheet.findUnique({ where: { id: sheetId }, include: projectSheetInclude });
     });
+    if (!updated) {
+      const latest = await prisma.projectSheet.findUnique({ where: { id: sheetId }, include: projectSheetInclude });
+      if (!latest) throw notFound('Planning sheet not found');
+      res.status(409).json({
+        error: 'This sheet was updated after your copy was loaded. Load the latest version or save your copy separately.',
+        code: 'SHEET_CONFLICT',
+        latestSheet: toProjectSheetDTO(latest, user, project, myRole),
+      });
+      return;
+    }
 
     realtime.emit('sheets.changed', { projectId, sheetId: updated.id, actorId: user.id });
     res.json({ sheet: toProjectSheetDTO(updated, user, project, myRole) });
@@ -565,6 +590,7 @@ router.post(
         title: revision.title,
         icon: revision.icon,
         content: revision.content,
+        version: { increment: 1 },
         updatedById: user.id,
       },
       include: projectSheetInclude,

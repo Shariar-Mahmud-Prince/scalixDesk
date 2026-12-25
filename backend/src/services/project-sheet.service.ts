@@ -51,6 +51,7 @@ export function toProjectSheetDTO(
     icon: sheet.icon,
     content: sheet.content,
     isPinned: sheet.isPinned,
+    version: sheet.version,
     commentCount: sheet._count.comments,
     revisionCount: sheet._count.revisions,
     createdById: sheet.createdById,

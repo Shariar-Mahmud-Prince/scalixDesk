@@ -474,6 +474,7 @@ model ProjectSheet {
   icon        String   @default("📄") @db.VarChar(16)
   content     String   @db.LongText
   isPinned    Boolean  @default(false) @map("is_pinned")
+  version     Int      @default(1)
   createdById Int?     @map("created_by_id")
   updatedById Int?     @map("updated_by_id")
   createdAt   DateTime @default(now()) @map("created_at")

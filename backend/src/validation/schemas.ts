@@ -262,6 +262,7 @@ export const updateProjectSheetSchema = z
     isPinned: z.boolean().optional(),
     parentId: z.number().int().positive().nullable().optional(),
     expectedUpdatedAt: z.string().datetime().optional(),
+    expectedVersion: z.number().int().positive(),
     force: z.boolean().optional(),
   })
   .refine(

@@ -1,0 +1,1 @@
+ALTER TABLE `project_sheets` ADD COLUMN `version` INTEGER NOT NULL DEFAULT 1;
